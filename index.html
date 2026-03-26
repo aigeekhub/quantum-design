@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fenix Digital | AI & SEO Services</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700;800&family=Inter:wght@400;500;600&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0a0a0f;
+            --bg-mid: #0a0e10;
+            --bg-light: #111118;
+            --accent-primary: #00f0ff;
+            --accent-secondary: #3366ff;
+            --accent-punch: #ff6a00;
+            --accent-warm: #ffab00;
+            --danger: #ff1744;
+            --text-body: #e8eaed;
+            --text-muted: #6b7280;
+            --font-head: 'Orbitron', sans-serif;
+            --font-subhead: 'Exo 2', sans-serif;
+            --font-body: 'Inter', sans-serif;
+            --glass-bg: rgba(255, 255, 255, 0.08);
+            --glass-border: rgba(0, 240, 255, 0.3);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-body);
+            background-color: var(--bg-dark);
+            color: var(--text-body);
+            line-height: 1.6;
+            overflow-x: hidden;
+            background-image: linear-gradient(to bottom, var(--bg-dark), var(--bg-mid), var(--bg-light));
+            background-attachment: fixed;
+        }
+
+        /* Circuit Board Pattern */
+        .circuit-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.06;
+            background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M10 10h20v20h20M50 50h20v20h20M10 90h20v-20h20' stroke='%2300f0ff' stroke-width='1' fill='none'/%3E%3Ccircle cx='10' cy='10' r='2' fill='%2300f0ff'/%3E%3Ccircle cx='50' cy='30' r='2' fill='%2300f0ff'/%3E%3Ccircle cx='90' cy='70' r='2' fill='%2300f0ff'/%3E%3C/svg%3E");
+            background-size: 100px 100px;
+        }
+
+        h1, h2, h3, h4 {
+            font-family: var(--font-head);
+            line-height: 1.2;
+            margin-bottom: 1rem;
+        }
+
+        h1 {
+            font-size: clamp(3rem, 5vw, 4.5rem);
+            text-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+            color: #fff;
+        }
+
+        h2 {
+            font-size: clamp(2rem, 3vw, 3rem);
+            color: #fff;
+        }
+
+        h3 {
+            font-family: var(--font-subhead);
+            font-size: 1.5rem;
+            color: var(--accent-primary);
+        }
+
+        p {
+            font-size: 1.125rem;
+            color: var(--text-body);
+            margin-bottom: 1.5rem;
+        }
+
+        .text-muted {
+            color: var(--text-muted);
+        }
+
+        /* Buttons */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem 2rem;
+            font-family: var(--font-subhead);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-primary {
+            background-color: var(--accent-punch);
+            color: #fff;
+            border: none;
+            box-shadow: 0 0 20px rgba(255, 106, 0, 0.4);
+        }
+
+        .btn-primary:hover {
+            transform: scale(1.03);
+            box-shadow: 0 0 30px rgba(255, 106, 0, 0.6);
+        }
+
+        .btn-primary::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 50%;
+            height: 100%;
+            background: linear-gradient(to right, transparent, rgba(255,255,255,0.3), transparent);
+            transform: skewX(-20deg);
+            transition: left 0.5s ease;
+        }
+
+        .btn-primary:hover::after {
+            left: 150%;
+        }
+
+        .btn-secondary {
+            background-color: transparent;
+            color: var(--accent-primary);
+            border: 1px solid var(--accent-primary);
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+        }
+
+        .btn-secondary:hover {
+            background-color: rgba(0, 240, 255, 0.15);
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+        }
+
+        /* Glassmorphism */
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 8px;
+            padding: 2rem;
+            position: relative;
+            box-shadow: inset 0 0 20px rgba(0, 240, 255, 0.05), 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        /* Layout */
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 2rem;
+            position: relative;
+            z-index: 10;
+        }
+
+        .split-section {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 4rem;
+            align-items: center;
+            min-height: 100vh;
+            padding: 6rem 0;
+        }
+
+        @media (min-width: 992px) {
+            .split-section {
+                grid-template-columns: 45% 55%;
+            }
+            .split-section.reverse {
+                grid-template-columns: 55% 45%;
+            }
+            .split-section.reverse .content {
+                order: 2;
+            }
+            .split-section.reverse .visual {
+                order: 1;
+            }
+        }
+
+        /* Navigation */
+        .scroll-progress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 3px;
+            background: var(--accent-primary);
+            width: 0%;
+            z-index: 1001;
+            box-shadow: 0 0 10px var(--accent-primary);
+        }
+
+        nav {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 2rem;
+            z-index: 1000;
+            transition: all 0.3s ease;
+        }
+
+        nav.scrolled {
+            height: 64px;
+            background: rgba(10, 10, 15, 0.8);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid rgba(0, 240, 255, 0.2);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .logo {
+            font-family: var(--font-head);
+            font-size: 1.5rem;
+            font-weight: 900;
+            color: #fff;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .logo svg {
+            width: 32px;
+            height: 32px;
+            fill: var(--accent-punch);
+            filter: drop-shadow(0 0 5px var(--accent-punch));
+        }
+
+        .nav-links {
+            display: none;
+            gap: 2rem;
+        }
+
+        @media (min-width: 768px) {
+            .nav-links {
+                display: flex;
+            }
+        }
+
+        .nav-links a {
+            color: var(--text-body);
+            text-decoration: none;
+            font-family: var(--font-subhead);
+            font-weight: 600;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: color 0.3s ease;
+        }
+
+        .nav-links a:hover {
+            color: var(--accent-primary);
+            text-shadow: 0 0 10px rgba(0, 240, 255, 0.5);
+        }
+
+        /* Hero Section */
+        .hero {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero-btns {
+            display: flex;
+            gap: 1rem;
+            margin-top: 2rem;
+            flex-wrap: wrap;
+        }
+
+        .phoenix-emblem {
+            position: relative;
+            width: 100%;
+            height: 500px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .emblem-glow {
+            position: absolute;
+            width: 300px;
+            height: 300px;
+            background: radial-gradient(circle, rgba(255,106,0,0.4) 0%, rgba(0,240,255,0.1) 50%, transparent 70%);
+            border-radius: 50%;
+            filter: blur(20px);
+            animation: pulseGlow 4s infinite alternate;
+        }
+
+        @keyframes pulseGlow {
+            0% { transform: scale(1); opacity: 0.8; }
+            100% { transform: scale(1.2); opacity: 1; }
+        }
+
+        .emblem-svg {
+            position: relative;
+            z-index: 2;
+            width: 200px;
+            height: 200px;
+            fill: var(--accent-punch);
+            filter: drop-shadow(0 0 15px var(--accent-punch));
+        }
+
+        .hologram-panel {
+            position: absolute;
+            background: rgba(0, 240, 255, 0.05);
+            border: 1px solid rgba(0, 240, 255, 0.2);
+            backdrop-filter: blur(4px);
+            border-radius: 4px;
+            padding: 1rem;
+            color: var(--accent-primary);
+            font-family: monospace;
+            font-size: 0.8rem;
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.1);
+            transform-style: preserve-3d;
+        }
+
+        .holo-1 { top: 10%; left: 10%; transform: rotateY(15deg) rotateX(10deg); animation: float 6s infinite ease-in-out; }
+        .holo-2 { bottom: 20%; right: 5%; transform: rotateY(-20deg) rotateX(-5deg); animation: float 7s infinite ease-in-out reverse; }
+        .holo-3 { top: 40%; right: 15%; transform: rotateY(-10deg) rotateX(15deg); animation: float 5s infinite ease-in-out 1s; }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0) rotateY(15deg); }
+            50% { transform: translateY(-20px) rotateY(10deg); }
+        }
+
+        /* Problem/Solution Section */
+        .problem-solution {
+            position: relative;
+        }
+
+        .chaos-container {
+            position: relative;
+            padding: 2rem;
+            border: 1px solid rgba(255, 23, 68, 0.3);
+            background: rgba(255, 23, 68, 0.05);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .chaos-line {
+            position: absolute;
+            background: var(--danger);
+            opacity: 0.5;
+        }
+
+        .order-container {
+            position: relative;
+            padding: 2rem;
+            border: 1px solid var(--glass-border);
+            background: var(--glass-bg);
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(0, 240, 255, 0.1);
+        }
+
+        .energy-stream {
+            position: absolute;
+            top: 50%;
+            left: -50px;
+            width: 100px;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--accent-primary), transparent);
+            z-index: 0;
+        }
+
+        /* Services Grid */
+        .services-section {
+            padding: 6rem 0;
+            position: relative;
+        }
+
+        .services-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+            margin-top: 4rem;
+        }
+
+        .service-card {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .service-card:hover {
+            transform: translateY(-10px);
+            box-shadow: inset 0 0 20px rgba(0, 240, 255, 0.1), 0 15px 40px rgba(0,0,0,0.6);
+            border-color: var(--accent-primary);
+        }
+
+        .service-icon {
+            width: 48px;
+            height: 48px;
+            fill: var(--accent-primary);
+            margin-bottom: 1rem;
+            filter: drop-shadow(0 0 8px var(--accent-primary));
+        }
+
+        /* How It Works */
+        .timeline {
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+            position: relative;
+            margin-top: 4rem;
+        }
+
+        @media (min-width: 768px) {
+            .timeline {
+                flex-direction: row;
+                justify-content: space-between;
+            }
+        }
+
+        .timeline::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: rgba(0, 240, 255, 0.2);
+            z-index: 0;
+            display: none;
+        }
+
+        @media (min-width: 768px) {
+            .timeline::before { display: block; }
+        }
+
+        .timeline-step {
+            flex: 1;
+            position: relative;
+            z-index: 1;
+            text-align: center;
+        }
+
+        .step-number {
+            width: 40px;
+            height: 40px;
+            background: var(--bg-dark);
+            border: 2px solid var(--accent-primary);
+            color: var(--accent-primary);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--font-head);
+            font-weight: 700;
+            margin: 0 auto 1rem;
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.4);
+        }
+
+        .stats-container {
+            display: flex;
+            justify-content: space-around;
+            flex-wrap: wrap;
+            gap: 2rem;
+            margin-top: 6rem;
+            padding: 3rem;
+            background: linear-gradient(90deg, rgba(0,240,255,0.05), rgba(51,102,255,0.05));
+            border-top: 1px solid var(--glass-border);
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-number {
+            font-family: var(--font-head);
+            font-size: 3rem;
+            color: var(--accent-primary);
+            text-shadow: 0 0 15px rgba(0, 240, 255, 0.5);
+            margin-bottom: 0.5rem;
+        }
+
+        /* Testimonials */
+        .testimonials {
+            padding: 6rem 0;
+        }
+
+        .test-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+            margin-top: 4rem;
+        }
+
+        .test-card {
+            position: relative;
+        }
+
+        .stars {
+            color: var(--accent-warm);
+            margin-bottom: 1rem;
+            font-size: 1.2rem;
+        }
+
+        /* Final CTA */
+        .final-cta {
+            text-align: center;
+            padding: 8rem 0;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .final-cta h2 {
+            font-size: clamp(2.5rem, 4vw, 4rem);
+            margin-bottom: 1.5rem;
+        }
+
+        .cta-bg-glow {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 600px;
+            height: 600px;
+            background: radial-gradient(circle, rgba(255,106,0,0.15) 0%, transparent 70%);
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* Footer */
+        footer {
+            border-top: 1px solid rgba(0, 240, 255, 0.2);
+            padding: 3rem 0;
+            background: var(--bg-dark);
+            text-align: center;
+        }
+
+        .footer-content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1.5rem;
+        }
+
+        .social-links {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .social-links a {
+            color: var(--text-muted);
+            transition: color 0.3s ease;
+        }
+
+        .social-links a:hover {
+            color: var(--accent-primary);
+        }
+
+        /* Animation Classes */
+        .anim-hidden {
+            opacity: 0;
+            visibility: hidden;
+        }
+
+        .fade-rise {
+            transform: translateY(40px);
+            transition: opacity 700ms ease-out, transform 700ms ease-out;
+        }
+
+        .fade-slide-left {
+            transform: translateX(-60px);
+            transition: opacity 700ms ease-out, transform 700ms ease-out;
+        }
+
+        .fade-slide-right {
+            transform: translateX(60px);
+            transition: opacity 700ms ease-out, transform 700ms ease-out;
+        }
+
+        .scale-reveal {
+            transform: scale(0.88);
+            transition: opacity 800ms cubic-bezier(0.175, 0.885, 0.32, 1.275), transform 800ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .glow-materialize {
+            transform: scale(0.95);
+            box-shadow: 0 0 0 rgba(0, 240, 255, 0);
+            transition: opacity 900ms ease-out, transform 900ms ease-out, box-shadow 900ms ease-out;
+        }
+
+        .anim-visible {
+            opacity: 1;
+            visibility: visible;
+            transform: translate(0) scale(1);
+        }
+
+        .glow-materialize.anim-visible {
+            box-shadow: inset 0 0 20px rgba(0, 240, 255, 0.05), 0 10px 30px rgba(0,0,0,0.5), 0 0 40px rgba(0, 240, 255, 0.1);
+        }
+
+        .typewriter::after {
+            content: '|';
+            animation: blink 500ms infinite;
+            color: var(--accent-primary);
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                animation: none !important;
+                transition: none !important;
+            }
+            .anim-hidden {
+                opacity: 1;
+                visibility: visible;
+                transform: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="circuit-bg"></div>
+    <div class="scroll-progress" id="scrollProgress"></div>
+
+    <nav id="navbar">
+        <a href="#" class="logo">
+            <svg viewBox="0 0 24 24"><path d="M12 2L4 20h16L12 2zm0 5.5l4.5 10.5h-9L12 7.5z"/><path d="M12 12l-2 4h4l-2-4z" fill="var(--accent-primary)"/></svg>
+            FENIX DIGITAL
+        </a>
+        <div class="nav-links">
+            <a href="#services">Services</a>
+            <a href="#process">Process</a>
+            <a href="#testimonials">Results</a>
+        </div>
+        <a href="#contact" class="btn btn-primary" style="padding: 0.5rem 1.5rem; font-size: 0.9rem;">Get Started</a>
+    </nav>
+
+    <main>
+        <!-- Hero Section -->
+        <section class="container split-section hero">
+            <div class="content anim-hidden fade-slide-left">
+                <h1 id="heroHeadline">Your Business, Powered by AI. Found by Everyone.</h1>
+                <p class="anim-hidden fade-rise" style="transition-delay: 200ms;">Fenix Digital gives local businesses AI automations, voice AI reception, killer websites, and next-gen search visibility across Google AND AI platforms.</p>
+                <div class="hero-btns anim-hidden fade-rise" style="transition-delay: 400ms;">
+                    <a href="#contact" class="btn btn-primary">Book a Free AI Audit</a>
+                    <a href="#services" class="btn btn-secondary">See How It Works</a>
+                </div>
+            </div>
+            <div class="visual phoenix-emblem anim-hidden scale-reveal">
+                <div class="emblem-glow"></div>
+                <svg class="emblem-svg" viewBox="0 0 100 100">
+                    <path d="M50 10 L20 80 L50 60 L80 80 Z" fill="none" stroke="currentColor" stroke-width="2"/>
+                    <path d="M50 30 L35 70 L50 55 L65 70 Z" fill="var(--accent-primary)"/>
+                    <circle cx="50" cy="20" r="5" fill="currentColor"/>
+                </svg>
+                
+                <div class="hologram-panel holo-1">
+                    <div>> AI_VOICE_ACTIVE</div>
+                    <div style="color: #fff">Calls Handled: 142</div>
+                    <div>Status: Optimal</div>
+                </div>
+                <div class="hologram-panel holo-2">
+                    <div>> GEO_RANKING</div>
+                    <div style="color: #fff">ChatGPT: Pos 1</div>
+                    <div>Perplexity: Cited</div>
+                </div>
+                <div class="hologram-panel holo-3">
+                    <div>> LEAD_ROUTING</div>
+                    <div style="color: #fff">Conversion: +48%</div>
+                    <div>Automated</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Problem/Solution Section -->
+        <section class="container split-section reverse problem-solution">
+            <div class="content anim-hidden fade-slide-right" id="solutionContent">
+                <h2>AI-powered. Always on. Found everywhere that matters.</h2>
+                <p>Stop losing leads to voicemail and manual busywork. We build intelligent systems that capture, nurture, and convert.</p>
+                <div class="order-container glass-panel">
+                    <h3 style="margin-bottom: 0.5rem;">The Fenix Advantage</h3>
+                    <ul style="list-style: none; color: var(--text-body);">
+                        <li style="margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="var(--accent-primary)"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Instant Lead Response
+                        </li>
+                        <li style="margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="var(--accent-primary)"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Multi-Engine Visibility
+                        </li>
+                        <li style="display: flex; align-items: center; gap: 0.5rem;">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="var(--accent-primary)"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Automated Operations
+                        </li>
+                    </ul>
+                </div>
+            </div>
+            <div class="visual anim-hidden fade-slide-left" id="problemContent">
+                <h2 style="color: var(--danger);">Invisible online. Losing leads.</h2>
+                <p class="text-muted">Manual busywork eating your day while competitors steal your market share.</p>
+                <div class="chaos-container">
+                    <div class="chaos-line" style="top: 20%; left: -10%; width: 120%; height: 1px; transform: rotate(15deg);"></div>
+                    <div class="chaos-line" style="top: 50%; left: -10%; width: 120%; height: 2px; transform: rotate(-5deg);"></div>
+                    <div class="chaos-line" style="top: 80%; left: -10%; width: 120%; height: 1px; transform: rotate(25deg);"></div>
+                    <div style="color: var(--danger); font-family: monospace; font-size: 0.9rem; margin-bottom: 1rem;">ERR_LEAD_LOST: Voicemail full</div>
+                    <div style="color: var(--danger); font-family: monospace; font-size: 0.9rem; margin-bottom: 1rem;">WARN_RANKING: Not found in AI search</div>
+                    <div style="color: var(--danger); font-family: monospace; font-size: 0.9rem;">SYS_OVERLOAD: Manual entry required</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Services Section -->
+        <section id="services" class="container services-section">
+            <div style="text-align: center; max-width: 800px; margin: 0 auto;" class="anim-hidden fade-rise">
+                <h2>Our Arsenal</h2>
+                <p class="text-muted">Next-generation tools to dominate your local market.</p>
+            </div>
+            
+            <div class="services-grid">
+                <div class="service-card glass-panel anim-hidden glow-materialize stagger-item">
+                    <svg class="service-icon" viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.36 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM12 13v-3h-2v3H7l5 5 5-5h-3z"/></svg>
+                    <h3>AI Automations</h3>
+                    <p class="text-muted">Automate lead follow-up, appointment reminders, review requests, and internal workflows. Your business runs while you sleep.</p>
+                </div>
+                <div class="service-card glass-panel anim-hidden glow-materialize stagger-item">
+                    <svg class="service-icon" viewBox="0 0 24 24"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg>
+                    <h3>Voice AI Receptionist</h3>
+                    <p class="text-muted">Never miss a call again. Our AI answers, books appointments, routes inquiries, and sounds completely natural. 24/7/365.</p>
+                </div>
+                <div class="service-card glass-panel anim-hidden glow-materialize stagger-item">
+                    <svg class="service-icon" viewBox="0 0 24 24"><path d="M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z"/></svg>
+                    <h3>Website Creation & Optimization</h3>
+                    <p class="text-muted">Fast, mobile-first websites built to convert visitors into customers. Speed-optimized and designed for local search dominance.</p>
+                </div>
+                <div class="service-card glass-panel anim-hidden glow-materialize stagger-item">
+                    <svg class="service-icon" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                    <h3>SEO & GEO Optimization</h3>
+                    <p class="text-muted">Rank on Google. Show up in local map packs. Get recommended by AI search engines. Our GEO strategies cover every angle.</p>
+                </div>
+                <div class="service-card glass-panel anim-hidden glow-materialize stagger-item">
+                    <svg class="service-icon" viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>
+                    <h3>LLM & Google Visibility</h3>
+                    <p class="text-muted">Get your business cited by ChatGPT, Claude, Perplexity, and Google AI Overviews. The new front page is an AI answer.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- How It Works -->
+        <section id="process" class="container" style="padding: 6rem 0;">
+            <div style="text-align: center; margin-bottom: 4rem;" class="anim-hidden fade-rise">
+                <h2>The Fenix Protocol</h2>
+                <p class="text-muted">Three steps to market dominance.</p>
+            </div>
+            
+            <div class="timeline">
+                <div class="timeline-step glass-panel anim-hidden fade-rise stagger-item">
+                    <div class="step-number">01</div>
+                    <h3>Discovery Call</h3>
+                    <p class="text-muted" style="font-size: 0.95rem;">We audit your current online presence and AI readiness.</p>
+                </div>
+                <div class="timeline-step glass-panel anim-hidden fade-rise stagger-item">
+                    <div class="step-number">02</div>
+                    <h3>Custom Strategy</h3>
+                    <p class="text-muted" style="font-size: 0.95rem;">We build your AI integration and visibility roadmap.</p>
+                </div>
+                <div class="timeline-step glass-panel anim-hidden fade-rise stagger-item">
+                    <div class="step-number">03</div>
+                    <h3>Launch & Scale</h3>
+                    <p class="text-muted" style="font-size: 0.95rem;">We implement, optimize, and keep you ahead of competitors.</p>
+                </div>
+            </div>
+
+            <div class="stats-container anim-hidden scale-reveal">
+                <div class="stat-item">
+                    <div class="stat-number counter" data-target="500">0</div>
+                    <div class="text-muted" style="text-transform: uppercase; letter-spacing: 1px; font-size: 0.8rem;">Businesses Served</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-number">24/7</div>
+                    <div class="text-muted" style="text-transform: uppercase; letter-spacing: 1px; font-size: 0.8rem;">AI Coverage</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-number"><span class="counter" data-target="3">0</span>x</div>
+                    <div class="text-muted" style="text-transform: uppercase; letter-spacing: 1px; font-size: 0.8rem;">Average Lead Increase</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Testimonials -->
+        <section id="testimonials" class="container testimonials">
+            <div style="text-align: center; margin-bottom: 2rem;" class="anim-hidden fade-rise">
+                <h2>Proven Results</h2>
+            </div>
+            
+            <div class="test-grid">
+                <div class="test-card glass-panel anim-hidden fade-rise stagger-item parallax-drift" data-speed="0.05">
+                    <div class="stars">★★★★★</div>
+                    <p>"The Voice AI Receptionist completely changed our restaurant. We used to miss calls during the dinner rush. Now, the AI books reservations flawlessly."</p>
+                    <div>
+                        <strong style="color: #fff;">Sarah J.</strong>
+                        <div class="text-muted" style="font-size: 0.85rem;">Restaurant Owner</div>
+                    </div>
+                </div>
+                <div class="test-card glass-panel anim-hidden fade-rise stagger-item parallax-drift" data-speed="-0.03">
+                    <div class="stars">★★★★★</div>
+                    <p>"Fenix Digital got us ranking not just on Google Maps, but when patients ask ChatGPT for a local dentist. Our new patient volume is up 40%."</p>
+                    <div>
+                        <strong style="color: #fff;">Dr. Michael T.</strong>
+                        <div class="text-muted" style="font-size: 0.85rem;">Dental Practice</div>
+                    </div>
+                </div>
+                <div class="test-card glass-panel anim-hidden fade-rise stagger-item parallax-drift" data-speed="0.04">
+                    <div class="stars">★★★★★</div>
+                    <p>"The automated lead routing is incredible. A lead comes in, the AI qualifies them via text, and puts them on my calendar. Pure magic."</p>
+                    <div>
+                        <strong style="color: #fff;">David R.</strong>
+                        <div class="text-muted" style="font-size: 0.85rem;">HVAC Services</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Final CTA -->
+        <section id="contact" class="container final-cta anim-hidden scale-reveal">
+            <div class="cta-bg-glow"></div>
+            <div style="position: relative; z-index: 1;">
+                <h2>Stop Losing Leads. Start Dominating Your Market.</h2>
+                <p style="max-width: 600px; margin: 0 auto 3rem; font-size: 1.2rem;">Book your free AI audit and see exactly where you're leaving money on the table.</p>
+                <a href="#" class="btn btn-primary" style="font-size: 1.2rem; padding: 1.2rem 3rem;">Book My Free AI Audit</a>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container footer-content">
+            <a href="#" class="logo" style="font-size: 1.2rem;">
+                <svg viewBox="0 0 24 24"><path d="M12 2L4 20h16L12 2zm0 5.5l4.5 10.5h-9L12 7.5z"/><path d="M12 12l-2 4h4l-2-4z" fill="var(--accent-primary)"/></svg>
+                FENIX DIGITAL
+            </a>
+            <div class="social-links">
+                <a href="#">Twitter</a>
+                <a href="#">LinkedIn</a>
+                <a href="#">Instagram</a>
+            </div>
+            <div class="text-muted" style="font-size: 0.85rem;">
+                hello@fenixdigital.ai | (555) 123-4567<br><br>
+                &copy; 2025 Fenix Digital Enterprise LLC. All rights reserved.
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Scroll Progress Bar
+            const progressBar = document.getElementById('scrollProgress');
+            const navbar = document.getElementById('navbar');
+            
+            window.addEventListener('scroll', () => {
+                const winScroll = document.body.scrollTop || document.documentElement.scrollTop;
+                const height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+                const scrolled = (winScroll / height) * 100;
+                progressBar.style.width = scrolled + '%';
+                
+                if (winScroll > 50) {
+                    navbar.classList.add('scrolled');
+                } else {
+                    navbar.classList.remove('scrolled');
+                }
+            });
+
+            // Typewriter Effect for Hero
+            const heroHeadline = document.getElementById('heroHeadline');
+            const originalText = heroHeadline.innerText;
+            heroHeadline.innerText = '';
+            heroHeadline.classList.add('typewriter');
+            
+            let i = 0;
+            function typeWriter() {
+                if (i < originalText.length) {
+                    heroHeadline.innerText += originalText.charAt(i);
+                    i++;
+                    setTimeout(typeWriter, 50);
+                } else {
+                    setTimeout(() => {
+                        heroHeadline.classList.remove('typewriter');
+                    }, 2000);
+                }
+            }
+            
+            // Start typewriter after a short delay
+            setTimeout(typeWriter, 500);
+
+            // Intersection Observer for Animations
+            const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            
+            if (!prefersReducedMotion) {
+                const observerOptions = {
+                    root: null,
+                    rootMargin: '0px 0px -60px 0px',
+                    threshold: 0.15
+                };
+
+                const observer = new IntersectionObserver((entries, observer) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) {
+                            const target = entry.target;
+                            
+                            // Handle staggers
+                            if (target.classList.contains('stagger-item')) {
+                                const siblings = Array.from(target.parentElement.querySelectorAll('.stagger-item'));
+                                const index = siblings.indexOf(target);
+                                target.style.transitionDelay = `${Math.min(index * 100, 600)}ms`;
+                            }
+                            
+                            target.classList.add('anim-visible');
+                            
+                            // Handle counters
+                            if (target.querySelector('.counter') || target.classList.contains('counter')) {
+                                const counters = target.querySelectorAll('.counter');
+                                const targets = counters.length > 0 ? counters : [target];
+                                
+                                targets.forEach(counter => {
+                                    const targetNum = parseInt(counter.getAttribute('data-target'));
+                                    const duration = 1500;
+                                    const start = performance.now();
+                                    
+                                    function updateCounter(currentTime) {
+                                        const elapsed = currentTime - start;
+                                        const progress = Math.min(elapsed / duration, 1);
+                                        
+                                        // Easing function
+                                        const easeOutQuart = 1 - Math.pow(1 - progress, 4);
+                                        
+                                        const currentNum = Math.floor(easeOutQuart * targetNum);
+                                        counter.innerText = currentNum + (targetNum >= 500 ? '+' : '');
+                                        
+                                        if (progress < 1) {
+                                            requestAnimationFrame(updateCounter);
+                                        } else {
+                                            counter.innerText = targetNum + (targetNum >= 500 ? '+' : '');
+                                            counter.style.textShadow = '0 0 20px rgba(0, 240, 255, 0.8)';
+                                        }
+                                    }
+                                    
+                                    requestAnimationFrame(updateCounter);
+                                });
+                            }
+                            
+                            observer.unobserve(target);
+                        }
+                    });
+                }, observerOptions);
+
+                document.querySelectorAll('.anim-hidden').forEach(el => {
+                    observer.observe(el);
+                });
+
+                // Chaos to Order specific animation logic
+                const problemContent = document.getElementById('problemContent');
+                const solutionContent = document.getElementById('solutionContent');
+                
+                if (problemContent && solutionContent) {
+                    const chaosObserver = new IntersectionObserver((entries) => {
+                        entries.forEach(entry => {
+                            if (entry.isIntersecting) {
+                                problemContent.classList.add('anim-visible');
+                                setTimeout(() => {
+                                    solutionContent.classList.add('anim-visible');
+                                }, 400);
+                                chaosObserver.unobserve(entry.target);
+                            }
+                        });
+                    }, { threshold: 0.3 });
+                    
+                    chaosObserver.observe(document.querySelector('.problem-solution'));
+                }
+
+                // Parallax Drift
+                let ticking = false;
+                window.addEventListener('scroll', () => {
+                    if (!ticking) {
+                        window.requestAnimationFrame(() => {
+                            const parallaxElements = document.querySelectorAll('.parallax-drift');
+                            const scrollY = window.scrollY;
+                            
+                            parallaxElements.forEach(el => {
+                                const speed = parseFloat(el.getAttribute('data-speed'));
+                                const yPos = -(scrollY * speed);
+                                el.style.transform = `translateY(${yPos}px)`;
+                            });
+                            
+                            ticking = false;
+                        });
+                        ticking = true;
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+</html>

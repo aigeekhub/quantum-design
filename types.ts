@@ -1,0 +1,48 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+*/
+
+export interface QuickBrief {
+    type: 'screen' | 'section' | 'form' | 'popup' | 'navigation' | 'card' | 'not_sure';
+    goal: string;
+    vibes: string[];
+    colors: string[];
+    includes: string[];
+}
+
+export interface Folder {
+    id: string;
+    name: string;
+}
+
+export interface SavedArtifact {
+    id: string;
+    folderId: string;
+    html: string;
+    prompt: string;
+    timestamp: number;
+}
+
+export interface Artifact {
+  id: string;
+  styleName: string;
+  html: string;
+  status: 'streaming' | 'complete' | 'error';
+  error?: string;
+}
+
+export interface Session {
+    id: string;
+    kind: 'initial' | 'revision';
+    prompt: string;
+    timestamp: number;
+    artifacts: Artifact[];
+    parentSessionId?: string;
+    revisionNote?: string;
+    selectedArtifactIndex?: number;
+    brief?: QuickBrief;
+}
+
+export interface ComponentVariation { name: string; html: string; }
+export interface LayoutOption { name: string; css: string; previewHtml: string; }
