@@ -11,19 +11,6 @@ export interface QuickBrief {
     includes: string[];
 }
 
-export interface Folder {
-    id: string;
-    name: string;
-}
-
-export interface SavedArtifact {
-    id: string;
-    folderId: string;
-    html: string;
-    prompt: string;
-    timestamp: number;
-}
-
 export interface Artifact {
   id: string;
   styleName: string;
@@ -46,3 +33,16 @@ export interface Session {
 
 export interface ComponentVariation { name: string; html: string; }
 export interface LayoutOption { name: string; css: string; previewHtml: string; }
+
+export interface SavedArtifact {
+    id: string;
+    name: string;
+    html: string;
+    folderId: string | null;
+    timestamp: number;
+}
+
+export interface Folder {
+    id: string;
+    name: string;
+}

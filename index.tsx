@@ -5,17 +5,21 @@
 
 //Vibe coded by ammaar@google.com
 
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom/client';
+import confetti from 'canvas-confetti';
+import './index.css';
 
-import { Artifact, Session, ComponentVariation, LayoutOption, QuickBrief, Folder, SavedArtifact } from './types';
+import { Artifact, Session, ComponentVariation, LayoutOption, SavedArtifact, Folder } from './types';
+import ErrorBoundary from './components/ErrorBoundary';
 import { INITIAL_PLACEHOLDERS } from './constants';
-import { generateId } from './utils';
+import { generateId, playTechSound } from './utils';
 
-import DottedGlowBackground from './components/DottedGlowBackground';
+import StarfieldBackground from './components/StarfieldBackground';
 import ArtifactCard from './components/ArtifactCard';
 import SideDrawer from './components/SideDrawer';
+import { BootSequence } from './components/BootSequence';
 import { 
     ThinkingIcon, 
     CodeIcon, 
@@ -28,14 +32,34 @@ import {
     CopyIcon,
     CheckIcon,
     InfoIcon,
+    HeartIcon,
     FolderIcon,
-    TrashIcon,
-    EditIcon,
-    HistoryIcon,
-    XIcon
+    PlusIcon,
+    LibraryIcon,
+    ClockIcon,
+    RotateCcwIcon,
+    LockIcon
 } from './components/Icons';
 
+// Polyfill for chrome.runtime.onMessage to suppress errors from external/extension scripts
+if (typeof window !== 'undefined') {
+    try {
+        if (!(window as any).chrome) (window as any).chrome = {};
+        if (!(window as any).chrome.runtime) (window as any).chrome.runtime = {};
+        if (!(window as any).chrome.runtime.onMessage) {
+            (window as any).chrome.runtime.onMessage = {
+                addListener: () => {},
+                removeListener: () => {},
+                hasListener: () => false,
+            };
+        }
+    } catch (e) {
+        console.warn("Failed to polyfill chrome.runtime", e);
+    }
+}
+
 function App() {
+  const [isBooting, setIsBooting] = useState(true);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [currentSessionIndex, setCurrentSessionIndex] = useState<number>(-1);
   const [focusedArtifactIndex, setFocusedArtifactIndex] = useState<number | null>(null);
@@ -44,40 +68,65 @@ function App() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const [placeholders, setPlaceholders] = useState<string[]>(INITIAL_PLACEHOLDERS);
+  const [notification, setNotification] = useState<{ message: string; type: 'error' | 'info' | 'protocol' } | null>(null);
   
   const [drawerState, setDrawerState] = useState<{
       isOpen: boolean;
-      mode: 'code' | 'variations' | 'explain' | 'library' | 'history' | null;
+      mode: 'code' | 'variations' | 'explain' | 'library' | 'save-to-folder' | 'history' | null;
       title: string;
       data: any; 
   }>({ isOpen: false, mode: null, title: '', data: null });
 
-  const [folders, setFolders] = useState<Folder[]>([{ id: 'uncategorized', name: 'Uncategorized' }]);
-  const [savedArtifacts, setSavedArtifacts] = useState<SavedArtifact[]>([]);
-
   const [inputMode, setInputMode] = useState<'prompt' | 'revise'>('prompt');
   const [baseRef, setBaseRef] = useState<{ sessionId: string; artifactIndex: number } | null>(null);
-  const [composerMode, setComposerMode] = useState<'quick' | 'pro'>('pro');
+  const [baseHistory, setBaseHistory] = useState<{ sessionId: string; artifactIndex: number }[]>([]);
 
-  const [quickBrief, setQuickBrief] = useState<QuickBrief>({
-      type: 'not_sure',
-      goal: '',
-      vibes: [],
-      colors: [],
-      includes: []
+  const [savedArtifacts, setSavedArtifacts] = useState<SavedArtifact[]>(() => {
+      try {
+          const saved = localStorage.getItem('alchemy_artifacts');
+          return saved ? JSON.parse(saved) : [];
+      } catch (e) {
+          console.warn("LocalStorage blocked", e);
+          return [];
+      }
+  });
+  const [folders, setFolders] = useState<Folder[]>(() => {
+      try {
+          const saved = localStorage.getItem('alchemy_folders');
+          if (!saved) return [];
+          const parsed = JSON.parse(saved);
+          return parsed.map((f: any) => typeof f === 'string' ? { id: generateId(), name: f } : f).filter((f: any) => f.name);
+      } catch (e) {
+          console.warn("LocalStorage blocked", e);
+          return [];
+      }
   });
 
-  const toggleQuickArrayItem = (field: 'vibes' | 'colors' | 'includes', value: string) => {
-      setQuickBrief(prev => {
-          const arr = prev[field];
-          if (arr.includes(value)) return { ...prev, [field]: arr.filter(v => v !== value) };
-          return { ...prev, [field]: [...arr, value] };
-      });
-  };
+  const [newFolderName, setNewFolderName] = useState('');
+  const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
+  const [renamingFolderName, setRenamingFolderName] = useState('');
+
+  useEffect(() => {
+      try {
+          localStorage.setItem('alchemy_artifacts', JSON.stringify(savedArtifacts));
+      } catch (e) {}
+  }, [savedArtifacts]);
+
+  useEffect(() => {
+      try {
+          localStorage.setItem('alchemy_folders', JSON.stringify(folders));
+      } catch (e) {}
+  }, [folders]);
 
   const [componentVariations, setComponentVariations] = useState<ComponentVariation[]>([]);
   const [isCopied, setIsCopied] = useState(false);
   const [isActionBarCopied, setIsActionBarCopied] = useState(false);
+
+  const [isVariationsModalOpen, setIsVariationsModalOpen] = useState(false);
+  const [variationStyle, setVariationStyle] = useState('Cyberpunk');
+  const [customVariationStyle, setCustomVariationStyle] = useState('');
+  const [variationTheme, setVariationTheme] = useState('Dark');
+  const [customVariationTheme, setCustomVariationTheme] = useState('');
 
   const inputRef = useRef<HTMLInputElement>(null);
   const gridScrollRef = useRef<HTMLDivElement>(null);
@@ -101,49 +150,49 @@ function App() {
     }
   }, [focusedArtifactIndex]);
 
-  // Cycle placeholders
-  useEffect(() => {
-      const interval = setInterval(() => {
-          setPlaceholderIndex(prev => (prev + 1) % placeholders.length);
-      }, 3000);
-      return () => clearInterval(interval);
-  }, [placeholders.length]);
+    // Cycle placeholders
+    useEffect(() => {
+        const interval = setInterval(() => {
+            setPlaceholderIndex(prev => (prev + 1) % placeholders.length);
+        }, 3000);
+        return () => clearInterval(interval);
+    }, [placeholders.length]);
 
-  // Dynamic placeholder generation on load
-  useEffect(() => {
-      const fetchDynamicPlaceholders = async () => {
-          try {
-              const apiKey = process.env.API_KEY;
-              if (!apiKey) return;
-              const ai = new GoogleGenAI({ apiKey });
-              const response = await ai.models.generateContent({
-                  model: 'gemini-3-flash-preview',
-                  contents: { 
-                      role: 'user', 
-                      parts: [{ 
-                          text: 'Generate 20 creative, short, diverse UI component prompts (e.g. "bioluminescent task list"). Return ONLY a raw JSON array of strings. IP SAFEGUARD: Avoid referencing specific famous artists, movies, or brands.' 
-                      }] 
-                  }
-              });
-              const text = response.text || '[]';
-              const jsonMatch = text.match(/\[[\s\S]*\]/);
-              if (jsonMatch) {
-                  const newPlaceholders = JSON.parse(jsonMatch[0]);
-                  if (Array.isArray(newPlaceholders) && newPlaceholders.length > 0) {
-                      const shuffled = newPlaceholders.sort(() => 0.5 - Math.random()).slice(0, 10);
-                      setPlaceholders(prev => [...prev, ...shuffled]);
-                  }
-              }
-          } catch (e) {
-              console.warn("Silently failed to fetch dynamic placeholders", e);
-          }
-      };
-      setTimeout(fetchDynamicPlaceholders, 1000);
-  }, []);
+    // Dynamic placeholder generation on load
+    useEffect(() => {
+        const fetchDynamicPlaceholders = async () => {
+            try {
+                const apiKey = process.env.GEMINI_API_KEY;
+                if (!apiKey) return;
+                const ai = new GoogleGenAI({ apiKey });
+                const response = await ai.models.generateContent({
+                    model: 'gemini-3-flash-preview',
+                    contents: { 
+                        role: 'user', 
+                        parts: [{ 
+                            text: 'Generate 20 creative, short, diverse UI component prompts (e.g. "bioluminescent task list"). Return ONLY a raw JSON array of strings. IP SAFEGUARD: Avoid referencing specific famous artists, movies, or brands.' 
+                        }] 
+                    }
+                });
+                const text = response.text || '[]';
+                const jsonMatch = text.match(/\[[\s\S]*\]/);
+                if (jsonMatch) {
+                    const newPlaceholders = JSON.parse(jsonMatch[0]);
+                    if (Array.isArray(newPlaceholders) && newPlaceholders.length > 0) {
+                        const shuffled = newPlaceholders.sort(() => 0.5 - Math.random()).slice(0, 10);
+                        setPlaceholders(prev => [...prev, ...shuffled]);
+                    }
+                }
+            } catch (e) {
+                console.warn("Silently failed to fetch dynamic placeholders", e);
+            }
+        };
+        setTimeout(fetchDynamicPlaceholders, 1000);
+    }, []);
 
-  const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setInputValue(event.target.value);
-  };
+    const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+      setInputValue(event.target.value);
+    };
 
   const parseJsonStream = async function* (responseStream: AsyncGenerator<{ text: string }>) {
       let buffer = '';
@@ -211,52 +260,77 @@ function App() {
   };
 
   const handleCopyCode = async (text: string, isFromActionBar: boolean = false) => {
+      const setCopied = isFromActionBar ? setIsActionBarCopied : setIsCopied;
+      
       try {
-        await navigator.clipboard.writeText(text);
-        if (isFromActionBar) {
-            setIsActionBarCopied(true);
-            setTimeout(() => setIsActionBarCopied(false), 2000);
-        } else {
-            setIsCopied(true);
-            setTimeout(() => setIsCopied(false), 2000);
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+            playTechSound('success');
+            return;
         }
+        throw new Error("Clipboard API unavailable");
       } catch (e) {
-          console.error("Failed to copy", e);
+          // Fallback for mobile/non-secure/iframe contexts
+          try {
+              const textArea = document.createElement("textarea");
+              textArea.value = text;
+              textArea.style.position = "fixed";
+              textArea.style.left = "-9999px";
+              textArea.style.top = "0";
+              document.body.appendChild(textArea);
+              textArea.focus();
+              textArea.select();
+              const successful = document.execCommand('copy');
+              document.body.removeChild(textArea);
+              if (successful) {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                  playTechSound('success');
+              }
+          } catch (err) {
+              console.error("Fallback copy failed", err);
+          }
       }
   };
 
-  const handleGenerateVariations = useCallback(async () => {
+   const handleGenerateVariations = useCallback(async (style: string, theme: string) => {
     const currentSession = sessions[currentSessionIndex];
     if (!currentSession || focusedArtifactIndex === null) return;
     const currentArtifact = currentSession.artifacts[focusedArtifactIndex];
 
     setIsLoading(true);
     setComponentVariations([]);
-    setDrawerState({ isOpen: true, mode: 'variations', title: 'Variations', data: currentArtifact.id });
+    setDrawerState({ isOpen: true, mode: 'variations', title: 'Neural Variations', data: currentArtifact.id });
 
     try {
-        const apiKey = process.env.API_KEY;
-        if (!apiKey) throw new Error("API_KEY is not configured.");
+        const apiKey = process.env.GEMINI_API_KEY;
+        if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
         const ai = new GoogleGenAI({ apiKey });
 
         const prompt = `
-You are a master UI/UX designer. Generate 3 RADICAL CONCEPTUAL VARIATIONS of: "${currentSession.prompt}".
+You are a Master AI Architect. Generate 3 RADICAL CONCEPTUAL VARIATIONS of the provided UI.
+
+**BASE UI DNA (KEEP THIS LOGIC AND CONTENT):**
+<<<BASE_HTML
+${currentArtifact.html}
+BASE_HTML>>>
+
+**USER SPECIFICATIONS (APPLY THIS NEW VISUAL DNA):**
+- **Target Style:** ${style}
+- **Target Theme:** ${theme}
 
 **STRICT IP SAFEGUARD:**
-No names of artists. 
-Instead, describe the *Physicality* and *Material Logic* of the UI.
-
-**CREATIVE GUIDANCE (Use these as EXAMPLES of how to describe style, but INVENT YOUR OWN):**
-1. Example: "Asymmetrical Primary Grid" (Heavy black strokes, rectilinear structure, flat primary pigments, high-contrast white space).
-2. Example: "Suspended Kinetic Mobile" (Delicate wire-thin connections, floating organic primary shapes, slow-motion balance, white-void background).
-3. Example: "Grainy Risograph Press" (Overprinted translucent inks, dithered grain textures, monochromatic color depth, raw paper substrate).
-4. Example: "Volumetric Spectral Fluid" (Generative morphing gradients, soft-focus diffusion, bioluminescent light sources, spectral chromatic aberration).
+No names of artists. Describe the *Physicality* and *Material Logic* of the UI.
 
 **YOUR TASK:**
 For EACH variation:
-- Invent a unique design persona name based on a NEW physical metaphor.
-- Rewrite the prompt to fully adopt that metaphor's visual language.
-- Generate high-fidelity HTML/CSS.
+1. **DNA PRESERVATION:** You MUST keep the EXACT same business logic, text content, and functional structure of the Base UI. Do not remove buttons, change labels, or alter the data being displayed.
+2. **VISUAL RE-SKIN:** COMPLETELY RE-IMAGINE the visual layer (CSS) using the new Style and Theme. Change colors, typography, spacing, borders, and effects while keeping the HTML structure intact.
+3. Invent a unique design persona name based on a NEW physical metaphor that aligns with the requested Style and Theme.
+4. Rewrite the prompt to fully adopt that metaphor's visual language.
+5. Generate high-fidelity HTML/CSS. Ensure the UI matches the requested Theme (${theme}).
 
 Required JSON Output Format (stream ONE object per line):
 \`{ "name": "Persona Name", "html": "..." }\`
@@ -280,8 +354,12 @@ Required JSON Output Format (stream ONE object per line):
     }
   }, [sessions, currentSessionIndex, focusedArtifactIndex]);
 
-  const applyVariation = (html: string) => {
+  const applyVariation = (html: string, shouldRevise: boolean = false) => {
       if (focusedArtifactIndex === null) return;
+      
+      const currentSession = sessions[currentSessionIndex];
+      if (!currentSession) return;
+
       setSessions(prev => prev.map((sess, i) => 
           i === currentSessionIndex ? {
               ...sess,
@@ -290,7 +368,17 @@ Required JSON Output Format (stream ONE object per line):
               )
           } : sess
       ));
+
+      if (shouldRevise) {
+          setBaseRef({ sessionId: currentSession.id, artifactIndex: focusedArtifactIndex });
+          setInputMode('revise');
+          setNotification({ message: "Variation Locked as Base. Ready for Revisions.", type: 'info' });
+      }
+
       setDrawerState(s => ({ ...s, isOpen: false }));
+      if (shouldRevise) {
+          setTimeout(() => inputRef.current?.focus(), 100);
+      }
   };
 
   const commitFocusedAsBase = () => {
@@ -300,6 +388,10 @@ Required JSON Output Format (stream ONE object per line):
       const artifact = currentSession.artifacts[focusedArtifactIndex];
       if (artifact.status !== 'complete') return;
 
+      if (baseRef) {
+          setBaseHistory(prev => [...prev, baseRef]);
+      }
+
       setSessions(prev => prev.map((sess, i) => 
           i === currentSessionIndex ? { ...sess, selectedArtifactIndex: focusedArtifactIndex } : sess
       ));
@@ -308,6 +400,18 @@ Required JSON Output Format (stream ONE object per line):
       setInputMode('revise');
       setFocusedArtifactIndex(null); // Optional: close focus mode to show grid, or keep it open. Let's close it to show the badge.
       setTimeout(() => inputRef.current?.focus(), 100);
+  };
+
+  const undoBase = () => {
+      if (baseHistory.length > 0) {
+          const prevBase = baseHistory[baseHistory.length - 1];
+          setBaseHistory(prev => prev.slice(0, -1));
+          setBaseRef(prevBase);
+          setNotification({ message: "Neural State Restored.", type: 'info' });
+      } else {
+          setBaseRef(null);
+          setNotification({ message: "Neural State Reset.", type: 'info' });
+      }
   };
 
   const handleShowCode = () => {
@@ -328,9 +432,9 @@ Required JSON Output Format (stream ONE object per line):
       const sessionId = generateId();
 
       const approaches = [
-          { name: 'Refine', guidance: 'Minimal change, polish hierarchy/spacing/type/micro-interactions.' },
-          { name: 'Reimagine', guidance: 'Bolder restyle (palette/type/materiality) while keeping purpose/content.' },
-          { name: 'Restructure', guidance: 'Rework layout and information hierarchy while keeping purpose/content.' }
+          { name: 'Refine', guidance: 'Minimal change, polish hierarchy/spacing/type/micro-interactions. Keep 95% of the base DNA.' },
+          { name: 'Reimagine', guidance: 'Bolder restyle (palette/type/materiality) while keeping purpose/content/structure. Keep 70% of the base DNA.' },
+          { name: 'Restructure', guidance: 'Rework layout and information hierarchy while keeping purpose/content. Keep 50% of the base DNA.' }
       ];
 
       const placeholderArtifacts: Artifact[] = approaches.map((app, i) => ({
@@ -356,14 +460,14 @@ Required JSON Output Format (stream ONE object per line):
       setFocusedArtifactIndex(null);
 
       try {
-          const apiKey = process.env.API_KEY;
-          if (!apiKey) throw new Error("API_KEY is not configured.");
+          const apiKey = process.env.GEMINI_API_KEY;
+          if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
           const ai = new GoogleGenAI({ apiKey });
 
           const generateRevisionArtifact = async (artifact: Artifact, approach: {name: string, guidance: string}) => {
               try {
                   const prompt = `
-You are Flash UI. Revise an existing UI component.
+You are UI/UX FLASH BY BOO. Revise an existing UI component while STRICTLY maintaining its core DNA.
 
 BASE HTML:
 <<<BASE_HTML
@@ -382,11 +486,13 @@ APPROACH GUIDANCE:
 "${approach.guidance}"
 
 Rules:
+- **DNA INTEGRITY:** Do NOT change the core structure, logic, or content of the Base HTML unless explicitly requested by the revision instructions.
 - Output ONLY HTML. No markdown or commentary.
 - Complete HTML document starting with <!doctype html>.
 - All CSS inside one <style> block.
 - No external assets/libs, no network calls.
-- Preserve purpose; apply the revision instructions faithfully.
+- Maintain a bleeding-edge tech, futuristic aesthetic.
+- Contrast & Visibility: Ensure the components are not too dark. Use sufficient lightness, glowing accents, and high contrast so elements are clearly visible.
 
 Return the revised HTML only.
                   `.trim();
@@ -456,75 +562,13 @@ Return the revised HTML only.
 
   const handleSendMessage = useCallback(async (manualPrompt?: string) => {
     let finalPrompt = manualPrompt || inputValue;
-    let finalBrief: any = undefined;
-
-    if (composerMode === 'quick' && !manualPrompt) {
-        if (!quickBrief.goal.trim()) return;
-        setIsLoading(true);
-        try {
-            const apiKey = process.env.API_KEY;
-            if (!apiKey) throw new Error("API_KEY is not configured.");
-            const ai = new GoogleGenAI({ apiKey });
-
-            const interpreterPrompt = `
-You are Flash UI’s UX translator. Convert beginner-friendly inputs into a clear UI brief and a single generation prompt.
-
-Beginner inputs:
-- What they are making: "${quickBrief.type}" (screen/section/form/popup/navigation/card/not_sure)
-- Goal: "${quickBrief.goal}"
-- Vibe words: "${quickBrief.vibes.join(', ') || 'none'}" (comma-separated)
-- Color hints: "${quickBrief.colors.join(', ') || 'none'}" (comma-separated or "none")
-- Must-include items: "${quickBrief.includes.join(', ') || 'none'}" (comma-separated or "none")
-
-Hard rules:
-- Use plain language. Avoid developer jargon.
-- Do NOT mention brand names, trademarks, famous artists, studios, or trademarked style labels.
-- Make the prompt specific and actionable: layout, content, hierarchy, and interaction states (as appropriate).
-- Keep it to ONE component/screen/section as requested.
-
-Return ONLY valid JSON with exactly this structure:
-{
-  "brief": {
-    "component": "plain description",
-    "key_sections": ["..."],
-    "must_include": ["..."],
-    "tone": ["..."],
-    "interaction_states": ["..."],
-    "accessibility": ["..."]
-  },
-  "prompt": "A single natural-language prompt used to generate the UI."
-}
-No extra text.
-            `.trim();
-
-            const response = await ai.models.generateContent({
-                model: 'gemini-3-flash-preview',
-                contents: { role: 'user', parts: [{ text: interpreterPrompt }] }
-            });
-
-            const text = response.text || '';
-            const jsonMatch = text.match(/\{[\s\S]*\}/);
-            if (jsonMatch) {
-                const parsed = JSON.parse(jsonMatch[0]);
-                if (parsed.prompt && parsed.brief) {
-                    finalPrompt = parsed.prompt;
-                    finalBrief = parsed.brief;
-                } else {
-                    throw new Error("Invalid JSON structure returned by interpreter.");
-                }
-            } else {
-                throw new Error("No JSON found in interpreter response.");
-            }
-        } catch (e) {
-            console.error("Quick mode interpreter failed, falling back to raw goal.", e);
-            finalPrompt = quickBrief.goal; // Fallback
-        }
-    }
 
     const trimmedInput = finalPrompt.trim();
     
     if (!trimmedInput || isLoading) return;
-    if (!manualPrompt && composerMode === 'pro') setInputValue('');
+    if (!manualPrompt) setInputValue('');
+
+    playTechSound('generate');
 
     if (inputMode === 'revise') {
         await generateRevisionSession(trimmedInput);
@@ -547,8 +591,7 @@ No extra text.
         kind: 'initial',
         prompt: trimmedInput,
         timestamp: baseTime,
-        artifacts: placeholderArtifacts,
-        brief: finalBrief
+        artifacts: placeholderArtifacts
     };
 
     setSessions(prev => [...prev, newSession]);
@@ -556,18 +599,18 @@ No extra text.
     setFocusedArtifactIndex(null); 
 
     try {
-        const apiKey = process.env.API_KEY;
-        if (!apiKey) throw new Error("API_KEY is not configured.");
+        const apiKey = process.env.GEMINI_API_KEY;
+        if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
         const ai = new GoogleGenAI({ apiKey });
 
         const stylePrompt = `
-You are Flash UI’s Style Director.
+You are UI/UX FLASH BY BOO's Core Architect.
 
 Create EXACTLY 3 distinct conceptual design direction NAMES for the UI request below.
 
 Hard rules:
 - STRICT IP safeguard: do NOT use brand names, product names, famous artists, studios, or trademarked style labels.
-- Use physical/material/process metaphors.
+- Use high-tech, cybernetic, or futuristic material metaphors.
 - Names must be 2–5 words, Title Case.
 - Names must be meaningfully different from each other.
 
@@ -602,9 +645,9 @@ UI REQUEST:
 
         if (!generatedStyles || generatedStyles.length < 3) {
             generatedStyles = [
-                "Primary Pigment Gridwork",
-                "Tactile Risograph Layering",
-                "Kinetic Silhouette Balance"
+                "Cybernetic Neural Grid",
+                "Quantum Glass Interface",
+                "Holographic Data Matrix"
             ];
         }
         
@@ -624,7 +667,7 @@ UI REQUEST:
         const generateArtifact = async (artifact: Artifact, styleInstruction: string) => {
             try {
                 const prompt = `
-You are Flash UI’s Lead Engineer. Create a stunning, high-fidelity UI component for the request below.
+You are UI/UX FLASH BY BOO's Lead Engineer. Create a stunning, high-fidelity, bleeding-edge tech UI component for the request below.
 
 UI REQUEST:
 "${trimmedInput}"
@@ -635,9 +678,10 @@ CONCEPTUAL DIRECTION:
 VISUAL EXECUTION RULES:
 1. Materiality: Use the specified conceptual direction to drive every CSS choice (e.g., shadows, borders, gradients, blend modes).
 2. Typography: Use system fonts only (-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif). Pair a bold sans-serif with a refined monospace for data if needed.
-3. Motion: Include subtle, high-performance CSS animations (hover transitions, entry reveals).
-4. Layout: Be bold with negative space and hierarchy. Avoid generic cards.
-5. IP SAFEGUARD: No artist names or trademarks.
+3. Contrast & Visibility: Ensure the components are not too dark. Use sufficient lightness, glowing accents, and high contrast so elements are clearly visible and legible.
+4. Motion: Include subtle, high-performance CSS animations (hover transitions, entry reveals).
+5. Layout: Be bold with negative space and hierarchy. Avoid generic cards.
+6. IP SAFEGUARD: No artist names or trademarks.
 
 TECHNICAL REQUIREMENTS:
 - Return ONLY a complete HTML document starting with <!doctype html>.
@@ -701,13 +745,14 @@ TECHNICAL REQUIREMENTS:
 
         await Promise.all(placeholderArtifacts.map((art, i) => generateArtifact(art, generatedStyles[i])));
 
-    } catch (e) {
+    } catch (e: any) {
         console.error("Fatal error in generation process", e);
+        setNotification({ message: e.message || "An unexpected error occurred.", type: 'error' });
     } finally {
         setIsLoading(false);
         setTimeout(() => inputRef.current?.focus(), 100);
     }
-  }, [inputValue, isLoading, sessions.length, composerMode, quickBrief, inputMode, generateRevisionSession]);
+  }, [inputValue, isLoading, sessions.length, inputMode, generateRevisionSession]);
 
   const handleRetryArtifact = useCallback(async (sessionId: string, artifactId: string) => {
       const session = sessions.find(s => s.id === sessionId);
@@ -726,8 +771,8 @@ TECHNICAL REQUIREMENTS:
       } : s));
 
       try {
-          const apiKey = process.env.API_KEY;
-          if (!apiKey) throw new Error("API_KEY is not configured.");
+          const apiKey = process.env.GEMINI_API_KEY;
+          if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
           const ai = new GoogleGenAI({ apiKey });
 
           let prompt = '';
@@ -753,7 +798,7 @@ TECHNICAL REQUIREMENTS:
               const guidance = approaches[styleName] || approaches['Refine'];
 
               prompt = `
-You are Flash UI. Revise an existing UI component.
+You are UI/UX FLASH BY BOO. Revise an existing UI component.
 
 BASE HTML:
 <<<BASE_HTML
@@ -777,12 +822,13 @@ Rules:
 - All CSS inside one <style> block.
 - No external assets/libs, no network calls.
 - Preserve purpose; apply the revision instructions faithfully.
+- Contrast & Visibility: Ensure the components are not too dark. Use sufficient lightness, glowing accents, and high contrast so elements are clearly visible.
 
 Return the revised HTML only.
               `.trim();
           } else {
               prompt = `
-You are Flash UI’s Lead Engineer. Create a stunning, high-fidelity UI component for the request below.
+You are UI/UX FLASH BY BOO’s Lead Engineer. Create a stunning, high-fidelity UI component for the request below.
 
 UI REQUEST:
 "${session.prompt}"
@@ -793,9 +839,10 @@ CONCEPTUAL DIRECTION:
 VISUAL EXECUTION RULES:
 1. Materiality: Use the specified conceptual direction to drive every CSS choice (e.g., shadows, borders, gradients, blend modes).
 2. Typography: Use system fonts only (-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif). Pair a bold sans-serif with a refined monospace for data if needed.
-3. Motion: Include subtle, high-performance CSS animations (hover transitions, entry reveals).
-4. Layout: Be bold with negative space and hierarchy. Avoid generic cards.
-5. IP SAFEGUARD: No artist names or trademarks.
+3. Contrast & Visibility: Ensure the components are not too dark. Use sufficient lightness, glowing accents, and high contrast so elements are clearly visible and legible.
+4. Motion: Include subtle, high-performance CSS animations (hover transitions, entry reveals).
+5. Layout: Be bold with negative space and hierarchy. Avoid generic cards.
+6. IP SAFEGUARD: No artist names or trademarks.
 
 TECHNICAL REQUIREMENTS:
 - Return ONLY a complete HTML document starting with <!doctype html>.
@@ -868,12 +915,12 @@ TECHNICAL REQUIREMENTS:
       setIsLoading(true);
 
       try {
-          const apiKey = process.env.API_KEY;
-          if (!apiKey) throw new Error("API_KEY is not configured.");
+          const apiKey = process.env.GEMINI_API_KEY;
+          if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
           const ai = new GoogleGenAI({ apiKey });
 
           const prompt = `
-You are Flash UI's UX Explainer. Explain this UI to a beginner.
+You are UI/UX FLASH BY BOO's UX Explainer. Explain this UI to a beginner.
 
 ORIGINAL REQUEST:
 "${currentSession.prompt}"
@@ -907,15 +954,48 @@ Rules:
           const response = await ai.models.generateContent({
               model: 'gemini-3-flash-preview',
               contents: [{ parts: [{ text: prompt }], role: 'user' }],
-              config: { responseMimeType: 'application/json' }
+              config: { 
+                  responseMimeType: 'application/json',
+                  responseSchema: {
+                      type: Type.OBJECT,
+                      properties: {
+                          what_this_is: { type: Type.STRING },
+                          why_it_feels_like_that: { 
+                              type: Type.ARRAY,
+                              items: { type: Type.STRING }
+                          },
+                          what_to_try_next: {
+                              type: Type.ARRAY,
+                              items: {
+                                  type: Type.OBJECT,
+                                  properties: {
+                                      label: { type: Type.STRING },
+                                      revision: { type: Type.STRING }
+                                  },
+                                  required: ["label", "revision"]
+                              }
+                          }
+                      },
+                      required: ["what_this_is", "why_it_feels_like_that", "what_to_try_next"]
+                  }
+              }
           });
 
           const jsonText = response.text?.trim() || '{}';
-          let parsed = {};
+          let parsed: any = {};
           try {
-              parsed = JSON.parse(jsonText);
+              // Robust parsing: sometimes models wrap JSON in markdown blocks even with responseMimeType
+              const cleanJson = jsonText.replace(/^```json\n?/, '').replace(/\n?```$/, '').trim();
+              parsed = JSON.parse(cleanJson);
+              
+              // Ensure we have the required fields or show an error
+              if (!parsed.what_this_is && !parsed.error) {
+                  parsed = { error: "The AI returned an incomplete analysis. Please try again." };
+              }
           } catch (e) {
               console.error("Failed to parse explain JSON", e);
+              // Fallback if parsing fails but we have some text
+              parsed = { error: "Failed to parse explanation. Please try again." };
           }
           setDrawerState(s => ({ ...s, data: parsed }));
       } catch (e) {
@@ -926,41 +1006,22 @@ Rules:
       }
   }, [sessions, currentSessionIndex, focusedArtifactIndex]);
 
-  const handleSaveArtifact = useCallback((folderId: string) => {
-      const currentSession = sessions[currentSessionIndex];
-      if (!currentSession || focusedArtifactIndex === null) return;
-      const artifact = currentSession.artifacts[focusedArtifactIndex];
-      if (artifact.status !== 'complete') return;
-
-      const newSaved: SavedArtifact = {
-          id: generateId(),
-          folderId,
-          html: artifact.html,
-          prompt: currentSession.prompt,
-          timestamp: Date.now()
-      };
-      setSavedArtifacts(prev => [...prev, newSaved]);
-      setDrawerState({ isOpen: true, mode: 'library', title: 'Alchemy Vault', data: null });
-  }, [sessions, currentSessionIndex, focusedArtifactIndex]);
-
-  const handleCreateFolder = useCallback((name: string) => {
-      if (!name.trim()) return;
-      setFolders(prev => [...prev, { id: generateId(), name: name.trim() }]);
-  }, []);
-
-  const handleRenameFolder = useCallback((id: string, newName: string) => {
-      if (!newName.trim() || id === 'uncategorized') return;
-      setFolders(prev => prev.map(f => f.id === id ? { ...f, name: newName.trim() } : f));
-  }, []);
-
-  const handleDeleteFolder = useCallback((id: string) => {
-      if (id === 'uncategorized') return;
-      setFolders(prev => prev.filter(f => f.id !== id));
-      setSavedArtifacts(prev => prev.map(sa => sa.folderId === id ? { ...sa, folderId: 'uncategorized' } : sa));
-  }, []);
-
   const handleSurpriseMe = () => {
-      const currentPrompt = placeholders[placeholderIndex];
+      const currentPrompt = placeholders[placeholderIndex] || INITIAL_PLACEHOLDERS[0];
+      if (!currentPrompt) {
+          setNotification({ message: "No protocol available. Try again.", type: 'error' });
+          return;
+      }
+      
+      // Trigger confetti
+      confetti({
+          particleCount: 150,
+          spread: 70,
+          origin: { y: 0.6 },
+          colors: ['#00E5FF', '#9D00FF', '#FF007F', '#FFFFFF']
+      });
+
+      setNotification({ message: "Neural Protocol Initiated...", type: 'protocol' });
       setInputValue(currentPrompt);
       handleSendMessage(currentPrompt);
   };
@@ -991,7 +1052,7 @@ Rules:
       }
   }, [currentSessionIndex, focusedArtifactIndex]);
 
-  const isLoadingDrawer = isLoading && drawerState.mode === 'variations' && componentVariations.length === 0;
+  const isLoadingDrawer = isLoading && (drawerState.mode === 'variations' || drawerState.mode === 'explain') && (!drawerState.data || (drawerState.mode === 'variations' && componentVariations.length === 0));
 
   const hasStarted = sessions.length > 0 || isLoading;
   const currentSession = sessions[currentSessionIndex];
@@ -1011,15 +1072,6 @@ Rules:
 
   return (
     <>
-        <div className={`top-nav ${hasStarted ? 'visible' : 'hidden'}`}>
-            <button className="icon-button" onClick={() => setDrawerState({ isOpen: true, mode: 'history', title: 'Thread History', data: null })} aria-label="History">
-                <HistoryIcon /> History
-            </button>
-        </div>
-        <a href="https://x.com/ammaar" target="_blank" rel="noreferrer" className={`creator-credit ${hasStarted ? 'hide-on-mobile' : ''}`}>
-            created by @ammaar
-        </a>
-
         <SideDrawer 
             isOpen={drawerState.isOpen} 
             onClose={() => setDrawerState(s => ({...s, isOpen: false}))} 
@@ -1075,79 +1127,21 @@ Rules:
             )}
 
             {drawerState.mode === 'history' && (
-                <div className="history-view-container">
-                    {sessions.length === 0 ? (
-                        <div className="empty-history">No generations yet.</div>
-                    ) : (
-                        <div className="history-timeline">
-                            {sessions.map((session, index) => (
-                                <div 
-                                    key={session.id} 
-                                    className={`history-item ${index === currentSessionIndex ? 'active' : ''}`}
-                                    onClick={() => {
-                                        setCurrentSessionIndex(index);
-                                        setFocusedArtifactIndex(null);
-                                        setDrawerState(s => ({...s, isOpen: false}));
-                                    }}
-                                >
-                                    <div className="history-item-marker"></div>
-                                    <div className="history-item-content">
-                                        <div className="history-prompt">{session.prompt}</div>
-                                        <div className="history-meta">
-                                            {session.artifacts.length} variant{session.artifacts.length !== 1 ? 's' : ''} • {new Date(session.timestamp).toLocaleTimeString()}
-                                        </div>
-                                    </div>
+                <div className="history-container">
+                    <div className="history-list">
+                        {sessions.slice().reverse().map((session, idx) => (
+                            <div key={session.id} className="history-item" onClick={() => {
+                                playTechSound('click');
+                                const originalIdx = sessions.length - 1 - idx;
+                                setCurrentSessionIndex(originalIdx);
+                                setFocusedArtifactIndex(null);
+                                setDrawerState(s => ({...s, isOpen: false}));
+                            }}>
+                                <div className="history-item-header">
+                                    <span className="history-date">{new Date(session.timestamp).toLocaleString()}</span>
+                                    <span className="history-count">{session.artifacts.length} artifacts</span>
                                 </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-            )}
-
-            {drawerState.mode === 'library' && (
-                <div className="library-view-container">
-                    <div className="library-header-actions">
-                        <button className="create-folder-btn" onClick={() => {
-                            const name = prompt("New folder name:");
-                            if (name) handleCreateFolder(name);
-                        }}>+ New Folder</button>
-                    </div>
-                    <div className="folders-list">
-                        {folders.map(folder => (
-                            <div key={folder.id} className="folder-item">
-                                <div className="folder-header">
-                                    <div className="folder-title">
-                                        <FolderIcon /> {folder.name}
-                                    </div>
-                                    {folder.id !== 'uncategorized' && (
-                                        <div className="folder-actions">
-                                            <button onClick={() => {
-                                                const newName = prompt("Rename folder:", folder.name);
-                                                if (newName) handleRenameFolder(folder.id, newName);
-                                            }}><EditIcon /></button>
-                                            <button onClick={() => {
-                                                if (confirm("Delete this folder? Artifacts will be moved to Uncategorized.")) {
-                                                    handleDeleteFolder(folder.id);
-                                                }
-                                            }}><TrashIcon /></button>
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="folder-artifacts">
-                                    {savedArtifacts.filter(sa => sa.folderId === folder.id).map(sa => (
-                                        <div key={sa.id} className="saved-artifact-card" onClick={() => {
-                                            // Handle opening saved artifact
-                                        }}>
-                                            <div className="saved-preview">
-                                                <iframe srcDoc={sa.html} title={sa.id} sandbox="allow-scripts allow-same-origin" />
-                                            </div>
-                                            <div className="saved-label">{sa.prompt}</div>
-                                        </div>
-                                    ))}
-                                    {savedArtifacts.filter(sa => sa.folderId === folder.id).length === 0 && (
-                                        <div className="empty-folder">Empty</div>
-                                    )}
-                                </div>
+                                <div className="history-prompt">{session.prompt}</div>
                             </div>
                         ))}
                     </div>
@@ -1172,33 +1166,218 @@ Rules:
             {drawerState.mode === 'variations' && (
                 <div className="sexy-grid">
                     {componentVariations.map((v, i) => (
-                         <div key={i} className="sexy-card" onClick={() => applyVariation(v.html)}>
+                         <div key={i} className="sexy-card group">
                              <div className="sexy-preview">
                                  <iframe srcDoc={v.html} title={v.name} sandbox="allow-scripts allow-same-origin" />
+                                 <div className="sexy-card-overlay">
+                                     <button className="sexy-action-btn apply" onClick={() => applyVariation(v.html, false)}>
+                                         <CheckIcon /> Apply
+                                     </button>
+                                     <button className="sexy-action-btn revise" onClick={() => applyVariation(v.html, true)}>
+                                         <SparklesIcon /> Revise
+                                     </button>
+                                 </div>
                              </div>
                              <div className="sexy-label">{v.name}</div>
                          </div>
                     ))}
                 </div>
             )}
+
+            {drawerState.mode === 'save-to-folder' && (
+                <div className="save-to-folder-container">
+                    <div className="folder-list">
+                        <button className="folder-item" onClick={() => {
+                            setSavedArtifacts(prev => [...prev, {
+                                id: drawerState.data.id,
+                                name: currentSession?.prompt || 'Untitled',
+                                html: drawerState.data.html,
+                                folderId: null,
+                                timestamp: Date.now()
+                            }]);
+                            setDrawerState(s => ({...s, isOpen: false}));
+                        }}>
+                            <FolderIcon /> Uncategorized
+                        </button>
+                        {folders.map(f => (
+                            <button key={f.id} className="folder-item" onClick={() => {
+                                setSavedArtifacts(prev => [...prev, {
+                                    id: drawerState.data.id,
+                                    name: currentSession?.prompt || 'Untitled',
+                                    html: drawerState.data.html,
+                                    folderId: f.id,
+                                    timestamp: Date.now()
+                                }]);
+                                setDrawerState(s => ({...s, isOpen: false}));
+                            }}>
+                                <FolderIcon /> {f.name}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="create-folder-section">
+                        <input 
+                            type="text" 
+                            placeholder="New Folder Name" 
+                            value={newFolderName}
+                            onChange={(e) => setNewFolderName(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' && newFolderName.trim()) {
+                                    setFolders(prev => [...prev, { id: generateId(), name: newFolderName.trim() }]);
+                                    setNewFolderName('');
+                                }
+                            }}
+                        />
+                        <button onClick={() => {
+                            if (newFolderName.trim()) {
+                                setFolders(prev => [...prev, { id: generateId(), name: newFolderName.trim() }]);
+                                setNewFolderName('');
+                            }
+                        }}>
+                            <PlusIcon /> Create
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {drawerState.mode === 'library' && (
+                <div className="library-container">
+                    <div className="library-folders">
+                        <h3>Folders</h3>
+                        <div className="folder-list">
+                            <button className="folder-item">
+                                <FolderIcon /> All Artifacts
+                            </button>
+                            {folders.map(f => (
+                                <div key={f.id} className="folder-item-wrapper">
+                                    {renamingFolderId === f.id ? (
+                                        <input
+                                            type="text"
+                                            className="folder-item renaming-input"
+                                            value={renamingFolderName}
+                                            onChange={(e) => setRenamingFolderName(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    if (renamingFolderName.trim()) {
+                                                        setFolders(prev => prev.map(folder => folder.id === f.id ? { ...folder, name: renamingFolderName.trim() } : folder));
+                                                    }
+                                                    setRenamingFolderId(null);
+                                                } else if (e.key === 'Escape') {
+                                                    setRenamingFolderId(null);
+                                                }
+                                            }}
+                                            onBlur={() => {
+                                                if (renamingFolderName.trim()) {
+                                                    setFolders(prev => prev.map(folder => folder.id === f.id ? { ...folder, name: renamingFolderName.trim() } : folder));
+                                                }
+                                                setRenamingFolderId(null);
+                                            }}
+                                            autoFocus
+                                        />
+                                    ) : (
+                                        <button className="folder-item" onClick={() => {
+                                            // Select folder to view artifacts (not implemented yet, just showing all for now)
+                                        }}>
+                                            <FolderIcon /> {f.name}
+                                        </button>
+                                    )}
+                                    <button className="delete-folder-btn" style={{color: 'var(--text-primary)', background: 'rgba(255,255,255,0.1)', borderColor: 'rgba(255,255,255,0.2)'}} onClick={() => {
+                                        setRenamingFolderId(f.id);
+                                        setRenamingFolderName(f.name);
+                                    }}>Rename</button>
+                                    <button className="delete-folder-btn" onClick={() => {
+                                        setFolders(prev => prev.filter(folder => folder.id !== f.id));
+                                        setSavedArtifacts(prev => prev.map(art => art.folderId === f.id ? { ...art, folderId: null } : art));
+                                    }}>Delete</button>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="library-artifacts">
+                        <h3>Saved Artifacts</h3>
+                        <div className="sexy-grid">
+                            {savedArtifacts.map(art => (
+                                <div key={art.id} className="sexy-card" onClick={() => {
+                                    // Load artifact logic
+                                    const newSession: Session = {
+                                        id: generateId(),
+                                        kind: 'initial',
+                                        prompt: art.name,
+                                        timestamp: Date.now(),
+                                        artifacts: [{
+                                            id: art.id,
+                                            styleName: 'Loaded from Vault',
+                                            html: art.html,
+                                            status: 'complete'
+                                        }]
+                                    };
+                                    setSessions(prev => [...prev, newSession]);
+                                    setCurrentSessionIndex(sessions.length);
+                                    setFocusedArtifactIndex(0);
+                                    setDrawerState(s => ({...s, isOpen: false}));
+                                }}>
+                                    <div className="sexy-preview">
+                                        <iframe srcDoc={art.html} title={art.name} sandbox="allow-scripts allow-same-origin" />
+                                    </div>
+                                    <div className="sexy-label">{art.name}</div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
         </SideDrawer>
 
         <div className="immersive-app">
-            <DottedGlowBackground 
-                gap={24} 
-                radius={1.5} 
-                color="rgba(255, 255, 255, 0.02)" 
-                glowColor="rgba(255, 255, 255, 0.15)" 
-                speedScale={0.5} 
+            {isBooting && <BootSequence onComplete={() => setIsBooting(false)} />}
+            <StarfieldBackground 
+                amount={1500}
+                speed={40}
+                maxDepth={1000}
+                maxSize={2.5}
+                followMouse={true}
             />
+
+            <header className="app-header">
+                <div className="header-actions">
+                    <button className="library-nav-button" onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'history', title: 'Neural Logs', data: null }); }}>
+                        <ClockIcon /> History
+                    </button>
+                    <button className="library-nav-button" onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'library', title: 'Data Vault', data: null }); }}>
+                        <LibraryIcon /> Vault
+                    </button>
+                </div>
+            </header>
+
+            {notification && (
+                <div className={`global-error-toast type-${notification.type}`} onClick={() => setNotification(null)}>
+                    <div className="error-content">
+                        {notification.type === 'protocol' && (
+                            <div className="protocol-sidebar">
+                                <SparklesIcon />
+                            </div>
+                        )}
+                        {notification.type !== 'protocol' && (notification.type === 'error' ? <InfoIcon /> : <SparklesIcon />)}
+                        <span>{notification.message}</span>
+                    </div>
+                    <button className="close-error" onClick={() => setNotification(null)}>×</button>
+                </div>
+            )}
 
             <div className={`stage-container ${focusedArtifactIndex !== null ? 'mode-focus' : 'mode-split'}`}>
                  <div className={`empty-state ${hasStarted ? 'fade-out' : ''}`}>
                      <div className="empty-content">
-                         <h1>Flash UI</h1>
-                         <p>Creative UI generation in a flash</p>
-                         <button className="surprise-button" onClick={handleSurpriseMe} disabled={isLoading}>
-                             <SparklesIcon /> Surprise Me
+                         <h1>UI/UX FLASH BY BOO</h1>
+                         <p>Compile prompts into bleeding-edge interfaces</p>
+                         <button 
+                             className="surprise-button" 
+                             onClick={(e) => { 
+                                 e.stopPropagation(); 
+                                 playTechSound('click'); 
+                                 handleSurpriseMe(); 
+                             }} 
+                             disabled={isLoading}
+                         >
+                             <SparklesIcon /> Execute Random Protocol
                          </button>
                      </div>
                  </div>
@@ -1223,8 +1402,8 @@ Rules:
                                             isFocused={isFocused}
                                             isBase={isBase}
                                             index={aIndex}
-                                            onClick={() => setFocusedArtifactIndex(aIndex)}
-                                            onRetry={() => handleRetryArtifact(session.id, artifact.id)}
+                                            onClick={() => { playTechSound('click'); setFocusedArtifactIndex(aIndex); }}
+                                            onRetry={() => { playTechSound('click'); handleRetryArtifact(session.id, artifact.id); }}
                                         />
                                     );
                                 })}
@@ -1235,12 +1414,12 @@ Rules:
             </div>
 
              {canGoBack && (
-                <button className="nav-handle left" onClick={prevItem} aria-label="Previous">
+                <button className="nav-handle left" onClick={() => { playTechSound('click'); prevItem(); }} aria-label="Previous">
                     <ArrowLeftIcon />
                 </button>
              )}
              {canGoForward && (
-                <button className="nav-handle right" onClick={nextItem} aria-label="Next">
+                <button className="nav-handle right" onClick={() => { playTechSound('click'); nextItem(); }} aria-label="Next">
                     <ArrowRightIcon />
                 </button>
              )}
@@ -1251,37 +1430,46 @@ Rules:
                  </div>
                  <div className="action-buttons">
                     <button 
-                        className="base-button"
-                        onClick={commitFocusedAsBase} 
+                        className={`base-button ${baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex ? 'is-active' : ''}`}
+                        onClick={() => { playTechSound('click'); commitFocusedAsBase(); }} 
                         disabled={currentSession?.artifacts[focusedArtifactIndex || 0]?.status !== 'complete'}
                     >
-                        <CheckIcon /> Use as Base
+                        {baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex ? <LockIcon /> : <CheckIcon />}
+                        {baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex ? 'Base DNA Locked' : 'Use as Base'}
                     </button>
-                    <button onClick={() => setFocusedArtifactIndex(null)}>
+                    {(baseRef || baseHistory.length > 0) && (
+                        <button onClick={() => { playTechSound('click'); undoBase(); }}>
+                            <RotateCcwIcon /> Undo
+                        </button>
+                    )}
+                    <button onClick={() => { playTechSound('click'); setFocusedArtifactIndex(null); }}>
                         <GridIcon /> Grid View
                     </button>
-                    <button onClick={handleGenerateVariations} disabled={isLoading}>
+                    <button onClick={() => { playTechSound('click'); setIsVariationsModalOpen(true); }} disabled={isLoading}>
                         <SparklesIcon /> Variations
                     </button>
-                    <button onClick={handleExplain} disabled={isLoading}>
+                    <button onClick={() => { playTechSound('click'); handleExplain(); }} disabled={isLoading}>
                         <InfoIcon /> Explain
                     </button>
                     <button onClick={() => {
-                        const folderId = prompt("Enter folder ID to save to (or leave blank for Uncategorized):", "uncategorized");
-                        if (folderId !== null) handleSaveArtifact(folderId || 'uncategorized');
-                    }} disabled={isLoading}>
-                        <FolderIcon /> Save
+                        playTechSound('click');
+                        const art = currentSession.artifacts[focusedArtifactIndex || 0];
+                        setDrawerState({ isOpen: true, mode: 'save-to-folder', title: 'Save to Vault', data: art });
+                    }}>
+                        <HeartIcon /> Vault
                     </button>
-                    <button onClick={handleShowCode}>
+                    <button onClick={() => { playTechSound('click'); handleShowCode(); }}>
                         <CodeIcon /> Source
                     </button>
                     <button onClick={() => {
+                        playTechSound('click');
                         const art = currentSession.artifacts[focusedArtifactIndex || 0];
                         handleCopyCode(art.html, true);
                     }}>
                         {isActionBarCopied ? <CheckIcon /> : <CopyIcon />} {isActionBarCopied ? 'Copied' : 'Copy'}
                     </button>
                     <button onClick={() => {
+                        playTechSound('click');
                         const art = currentSession.artifacts[focusedArtifactIndex || 0];
                         handleDownload(art.html, `flash-ui-${art.id}.html`);
                     }}>
@@ -1291,133 +1479,96 @@ Rules:
             </div>
 
             <div className="floating-input-container">
-                {(!isLoading && hasStarted) && (
-                    <div className="composer-mode-toggle">
-                        <button className={composerMode === 'quick' ? 'active' : ''} onClick={() => setComposerMode(composerMode === 'quick' ? 'pro' : 'quick')}>Quick</button>
-                        <button className={composerMode === 'pro' ? 'active' : ''} onClick={() => setComposerMode('pro')}>Pro</button>
-                    </div>
-                )}
-
-                {composerMode === 'quick' && !isLoading && hasStarted && (
-                    <div className="quick-composer-madlibs">
-                        <button className="madlibs-close-btn" onClick={() => setComposerMode('pro')} title="Close Quick Mode">
-                            <XIcon />
-                        </button>
-                        <div className="madlibs-sentence">
-                            I want to build a 
-                            <span className="madlibs-dropdown-wrapper">
-                                <select 
-                                    className="madlibs-select" 
-                                    value={quickBrief.type} 
-                                    onChange={e => setQuickBrief({...quickBrief, type: e.target.value as any})}
-                                >
-                                    <option value="screen">screen</option>
-                                    <option value="section">section</option>
-                                    <option value="form">form</option>
-                                    <option value="popup">popup</option>
-                                    <option value="navigation">navigation</option>
-                                    <option value="card">card</option>
-                                    <option value="not_sure">something</option>
-                                </select>
-                            </span>
-                            for 
-                            <input 
-                                className="madlibs-input" 
-                                value={quickBrief.goal} 
-                                onChange={e => setQuickBrief({...quickBrief, goal: e.target.value})} 
-                                placeholder="e.g. a sneaker store" 
-                            />.
-                            <br />
-                            It should feel 
-                            <span className="madlibs-dropdown-wrapper">
-                                <select 
-                                    className="madlibs-select" 
-                                    value={quickBrief.vibes[0] || ''} 
-                                    onChange={e => setQuickBrief({...quickBrief, vibes: e.target.value ? [e.target.value] : []})}
-                                >
-                                    <option value="">(any vibe)</option>
-                                    <option value="Clean & calm">clean & calm</option>
-                                    <option value="Bold">bold</option>
-                                    <option value="Futuristic">futuristic</option>
-                                    <option value="Playful">playful</option>
-                                    <option value="Luxury">luxurious</option>
-                                    <option value="Cozy">cozy</option>
-                                    <option value="Serious">serious</option>
-                                    <option value="Minimal">minimal</option>
-                                </select>
-                            </span>
-                            with 
-                            <span className="madlibs-dropdown-wrapper">
-                                <select 
-                                    className="madlibs-select" 
-                                    value={quickBrief.colors[0] || ''} 
-                                    onChange={e => setQuickBrief({...quickBrief, colors: e.target.value ? [e.target.value] : []})}
-                                >
-                                    <option value="">(any colors)</option>
-                                    <option value="Monochrome">monochrome</option>
-                                    <option value="Neon">neon</option>
-                                    <option value="Pastel">pastel</option>
-                                    <option value="Earth tones">earth tones</option>
-                                    <option value="High contrast">high contrast</option>
-                                    <option value="Brand colors">brand colors</option>
-                                </select>
-                            </span>
-                            colors, and must include 
-                            <span className="madlibs-dropdown-wrapper">
-                                <select 
-                                    className="madlibs-select" 
-                                    value={quickBrief.includes[0] || ''} 
-                                    onChange={e => setQuickBrief({...quickBrief, includes: e.target.value ? [e.target.value] : []})}
-                                >
-                                    <option value="">(nothing specific)</option>
-                                    <option value="big title">a big title</option>
-                                    <option value="main button">a main button</option>
-                                    <option value="list">a list</option>
-                                    <option value="tabs">tabs</option>
-                                    <option value="search">search</option>
-                                    <option value="pricing">pricing</option>
-                                    <option value="stats">stats</option>
-                                </select>
-                            </span>.
+                <button className="lcars-surprise-btn" onClick={handleSurpriseMe} disabled={isLoading}>
+                    <SparklesIcon />
+                </button>
+                <div className={`input-wrapper ${isLoading ? 'loading' : ''}`}>
+                    {(!inputValue && !isLoading) && (
+                        <div className="animated-placeholder" key={placeholderIndex}>
+                            <span className="placeholder-text">{placeholders[placeholderIndex]}</span>
+                            <span className="tab-hint">Tab</span>
                         </div>
-                        <div className="madlibs-footer">
-                            <button className="madlibs-generate-btn" onClick={() => handleSendMessage()} disabled={!quickBrief.goal.trim()}>
-                                Generate Design <ArrowUpIcon />
-                            </button>
+                    )}
+                    {!isLoading ? (
+                        <input 
+                            ref={inputRef}
+                            type="text" 
+                            value={inputValue} 
+                            onChange={handleInputChange} 
+                            onKeyDown={handleKeyDown} 
+                            disabled={isLoading} 
+                        />
+                    ) : (
+                        <div className="input-generating-label">
+                            <span className="generating-prompt-text">{currentSession?.prompt}</span>
+                            <ThinkingIcon />
                         </div>
-                    </div>
-                )}
-
-                {(composerMode === 'pro' || !hasStarted || isLoading) && (
-                    <div className={`input-wrapper ${isLoading ? 'loading' : ''}`}>
-                        {(!inputValue && !isLoading) && (
-                            <div className="animated-placeholder" key={placeholderIndex}>
-                                <span className="placeholder-text">{placeholders[placeholderIndex]}</span>
-                                <span className="tab-hint">Tab</span>
-                            </div>
-                        )}
-                        {!isLoading ? (
-                            <input 
-                                ref={inputRef}
-                                type="text" 
-                                value={inputValue} 
-                                onChange={handleInputChange} 
-                                onKeyDown={handleKeyDown} 
-                                disabled={isLoading} 
-                            />
-                        ) : (
-                            <div className="input-generating-label">
-                                <span className="generating-prompt-text">{currentSession?.prompt}</span>
-                                <ThinkingIcon />
-                            </div>
-                        )}
-                        <button className="send-button" onClick={() => handleSendMessage()} disabled={isLoading || !inputValue.trim()}>
-                            <ArrowUpIcon />
-                        </button>
-                    </div>
-                )}
+                    )}
+                    <button className="send-button" onClick={() => { playTechSound('click'); handleSendMessage(); }} disabled={isLoading || !inputValue.trim()}>
+                        <ArrowUpIcon />
+                    </button>
+                </div>
             </div>
         </div>
+
+        {isVariationsModalOpen && (
+            <div className="modal-overlay">
+                <div className="modal-content variations-modal">
+                    <h2>Variation Settings</h2>
+                    
+                    <div className="form-group">
+                        <label>What style do you want the variations in?</label>
+                        <select value={variationStyle} onChange={e => setVariationStyle(e.target.value)}>
+                            <option value="Custom">Custom...</option>
+                            <option value="Cyberpunk">Cyberpunk</option>
+                            <option value="Minimalist">Minimalist</option>
+                            <option value="Neumorphic">Neumorphic</option>
+                            <option value="Glassmorphism">Glassmorphism</option>
+                            <option value="Retro/Synthwave">Retro/Synthwave</option>
+                        </select>
+                        {variationStyle === 'Custom' && (
+                            <input 
+                                type="text" 
+                                placeholder="Describe your custom style..." 
+                                value={customVariationStyle} 
+                                onChange={e => setCustomVariationStyle(e.target.value)}
+                                className="custom-input"
+                            />
+                        )}
+                    </div>
+
+                    <div className="form-group">
+                        <label>What theme do you want?</label>
+                        <select value={variationTheme} onChange={e => setVariationTheme(e.target.value)}>
+                            <option value="Custom">Custom...</option>
+                            <option value="Dark">Dark</option>
+                            <option value="Light">Light</option>
+                            <option value="High Contrast">High Contrast</option>
+                        </select>
+                        {variationTheme === 'Custom' && (
+                            <input 
+                                type="text" 
+                                placeholder="Describe your custom theme..." 
+                                value={customVariationTheme} 
+                                onChange={e => setCustomVariationTheme(e.target.value)}
+                                className="custom-input"
+                            />
+                        )}
+                    </div>
+
+                    <div className="modal-actions">
+                        <button className="btn-secondary" onClick={() => setIsVariationsModalOpen(false)}>Cancel</button>
+                        <button className="btn-primary" onClick={() => {
+                            setIsVariationsModalOpen(false);
+                            handleGenerateVariations(
+                                variationStyle === 'Custom' ? customVariationStyle : variationStyle,
+                                variationTheme === 'Custom' ? customVariationTheme : variationTheme
+                            );
+                        }}>Generate Variations</button>
+                    </div>
+                </div>
+            </div>
+        )}
     </>
   );
 }
@@ -1425,5 +1576,11 @@ Rules:
 const rootElement = document.getElementById('root');
 if (rootElement) {
   const root = ReactDOM.createRoot(rootElement);
-  root.render(<React.StrictMode><App /></React.StrictMode>);
+  root.render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </React.StrictMode>
+  );
 }

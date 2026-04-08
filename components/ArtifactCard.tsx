@@ -10,7 +10,7 @@ interface ArtifactCardProps {
     artifact: Artifact;
     isFocused: boolean;
     isBase?: boolean;
-    index?: number;
+    index: number;
     onClick: () => void;
     onRetry?: () => void;
 }
@@ -33,23 +33,13 @@ const ArtifactCard = React.memo(({
     }, [artifact.html]);
 
     const isBlurring = artifact.status === 'streaming';
-
-    // Define theme colors for the 3 variations
-    const themeColors = [
-        { main: '#9D00FF', contrast: '#CCFF00' }, // 0: Electric Purple (Left) -> Yellow-Green
-        { main: '#00E5FF', contrast: '#FF5500' }, // 1: Turquoise Blue (Middle) -> Red-Orange
-        { main: '#FF007F', contrast: '#00FFCC' }, // 2: Neon Pink (Right) -> Cyan-Green
-    ];
-    const theme = index !== undefined ? themeColors[index % themeColors.length] : { main: '#27272a', contrast: '#ffffff' };
+    const colorIndex = index % 3;
+    const colorClass = colorIndex === 0 ? 'color-purple' : colorIndex === 1 ? 'color-blue' : 'color-pink';
 
     return (
         <div 
-            className={`artifact-card ${isFocused ? 'focused' : ''} ${isBlurring ? 'generating' : ''} ${isBase ? 'is-base' : ''}`}
+            className={`artifact-card ${isFocused ? 'focused' : ''} ${isBlurring ? 'generating' : ''} ${isBase ? 'is-base' : ''} ${colorClass}`}
             onClick={onClick}
-            style={{ 
-                '--card-theme-color': theme.main,
-                '--card-contrast-color': theme.contrast
-            } as React.CSSProperties}
         >
             <div className="artifact-header">
                 <span className="artifact-style-tag">{artifact.styleName}</span>
@@ -58,15 +48,26 @@ const ArtifactCard = React.memo(({
             <div className="artifact-card-inner">
                 {isBlurring && (
                     <div className="generating-overlay">
-                        <div className="transmuting-indicator">
-                            <div className="skeleton-line"></div>
-                            <div className="skeleton-line short"></div>
-                            <div className="skeleton-line"></div>
-                            <div className="pulse-text">Transmuting...</div>
+                        <div className="neural-grid-bg"></div>
+                        <div className="granular-loading-indicator">
+                            <div className="tech-spinner">
+                                <div className="inner-ring"></div>
+                                <div className="outer-ring"></div>
+                            </div>
+                            <span>Neural Protocol Initiated...</span>
                         </div>
-                        <pre ref={codeRef} className="code-stream-preview">
-                            {artifact.html}
-                        </pre>
+                        {artifact.html ? (
+                            <pre ref={codeRef} className="code-stream-preview">
+                                {artifact.html}
+                            </pre>
+                        ) : (
+                            <div className="skeleton-loader">
+                                <div className="skeleton-line"></div>
+                                <div className="skeleton-line" style={{ width: '80%' }}></div>
+                                <div className="skeleton-line" style={{ width: '60%' }}></div>
+                                <div className="skeleton-line" style={{ width: '90%' }}></div>
+                            </div>
+                        )}
                     </div>
                 )}
                 {artifact.status === 'error' && (
@@ -81,7 +82,25 @@ const ArtifactCard = React.memo(({
                 )}
                 {artifact.status === 'complete' && (
                     <iframe 
-                        srcDoc={artifact.html} 
+                        srcDoc={artifact.html + `
+<script>
+  window.addEventListener('mousemove', (e) => {
+    const isClickable = e.target.closest('button, a, input, select, textarea');
+    window.parent.postMessage({
+      type: 'iframe_mousemove',
+      artifactId: ${JSON.stringify(artifact.id)},
+      clientX: e.clientX,
+      clientY: e.clientY,
+      isClickable: !!isClickable
+    }, '*');
+  });
+  window.addEventListener('mouseout', (e) => {
+    if (e.relatedTarget === null) {
+      window.parent.postMessage({ type: 'iframe_mouseout' }, '*');
+    }
+  });
+</script>
+                        `} 
                         title={artifact.id} 
                         sandbox="allow-scripts"
                         className="artifact-iframe"
