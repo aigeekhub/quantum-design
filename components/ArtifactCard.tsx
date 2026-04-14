@@ -5,6 +5,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { Artifact } from '../types';
+import { HeartIcon } from './Icons';
 
 interface ArtifactCardProps {
     artifact: Artifact;
@@ -13,6 +14,7 @@ interface ArtifactCardProps {
     index: number;
     onClick: () => void;
     onRetry?: () => void;
+    onToggleFavorite?: (e: React.MouseEvent) => void;
 }
 
 const ArtifactCard = React.memo(({ 
@@ -21,7 +23,8 @@ const ArtifactCard = React.memo(({
     isBase,
     index,
     onClick,
-    onRetry
+    onRetry,
+    onToggleFavorite
 }: ArtifactCardProps) => {
     const codeRef = useRef<HTMLPreElement>(null);
 
@@ -43,7 +46,17 @@ const ArtifactCard = React.memo(({
         >
             <div className="artifact-header">
                 <span className="artifact-style-tag">{artifact.styleName}</span>
-                {isBase && <span className="base-badge">BASE</span>}
+                <div className="header-badges">
+                    {isBase && <span className="base-badge">BASE</span>}
+                    {onToggleFavorite && (
+                        <button 
+                            className={`favorite-toggle-btn ${artifact.isFavorite ? 'active' : ''}`}
+                            onClick={(e) => { e.stopPropagation(); onToggleFavorite(e); }}
+                        >
+                            <HeartIcon filled={artifact.isFavorite} />
+                        </button>
+                    )}
+                </div>
             </div>
             <div className="artifact-card-inner">
                 {isBlurring && (
@@ -81,30 +94,41 @@ const ArtifactCard = React.memo(({
                     </div>
                 )}
                 {artifact.status === 'complete' && (
-                    <iframe 
-                        srcDoc={artifact.html + `
-<script>
-  window.addEventListener('mousemove', (e) => {
-    const isClickable = e.target.closest('button, a, input, select, textarea');
-    window.parent.postMessage({
-      type: 'iframe_mousemove',
-      artifactId: ${JSON.stringify(artifact.id)},
-      clientX: e.clientX,
-      clientY: e.clientY,
-      isClickable: !!isClickable
-    }, '*');
-  });
-  window.addEventListener('mouseout', (e) => {
-    if (e.relatedTarget === null) {
-      window.parent.postMessage({ type: 'iframe_mouseout' }, '*');
-    }
-  });
-</script>
-                        `} 
-                        title={artifact.id} 
-                        sandbox="allow-scripts"
-                        className="artifact-iframe"
-                    />
+                    <>
+                        {artifact.html.length < 100 ? (
+                            <div className="redo-overlay">
+                                <div className="lcars-header-accent-small" style={{ color: '#ff4444', marginBottom: '10px' }}>SYSTEM_FAILURE</div>
+                                <button className="redo-button" onClick={(e) => { e.stopPropagation(); onRetry?.(); }}>
+                                    RE-DO PROTOCOL
+                                </button>
+                            </div>
+                        ) : (
+                            <iframe 
+                                srcDoc={artifact.html + `
+        <script>
+          window.addEventListener('mousemove', (e) => {
+            const isClickable = e.target.closest('button, a, input, select, textarea');
+            window.parent.postMessage({
+              type: 'iframe_mousemove',
+              artifactId: ${JSON.stringify(artifact.id)},
+              clientX: e.clientX,
+              clientY: e.clientY,
+              isClickable: !!isClickable
+            }, '*');
+          });
+          window.addEventListener('mouseout', (e) => {
+            if (e.relatedTarget === null) {
+              window.parent.postMessage({ type: 'iframe_mouseout' }, '*');
+            }
+          });
+        </script>
+                                `} 
+                                title={artifact.id} 
+                                sandbox="allow-scripts"
+                                className="artifact-iframe"
+                            />
+                        )}
+                    </>
                 )}
             </div>
         </div>

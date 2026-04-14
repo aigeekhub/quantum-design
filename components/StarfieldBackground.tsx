@@ -112,15 +112,16 @@ const StarfieldBackground: React.FC<StarfieldProps> = ({
                 if (px >= 0 && px <= width && py >= 0 && py <= height) {
                     const size = ((maxDepth - z) / maxDepth) * maxSize;
                     
-                    // Twinkle effect: only apply to some stars (e.g., phase > 0.5)
+                    // Simple twinkle: only apply to some stars (e.g., phase > 0.8)
                     const twinklePhase = stars[idx + 3];
-                    if (twinklePhase > 0.5) {
-                        ctx.globalAlpha = 0.2 + 0.8 * Math.abs(Math.sin(time * 0.003 + twinklePhase * 20));
-                    } else {
+                    if (twinklePhase > 0.8) {
+                        const alpha = 0.3 + 0.7 * Math.abs(Math.sin(time * 0.002 + twinklePhase * 10));
+                        ctx.globalAlpha = alpha;
+                        ctx.fillRect(px, py, size, size);
                         ctx.globalAlpha = 1;
+                    } else {
+                        ctx.fillRect(px, py, size, size);
                     }
-
-                    ctx.fillRect(px, py, size, size);
                 }
             }
             

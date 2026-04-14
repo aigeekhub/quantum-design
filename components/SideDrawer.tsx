@@ -11,21 +11,22 @@ interface SideDrawerProps {
     onClose: () => void;
     title: string;
     children?: React.ReactNode;
+    isWide?: boolean;
 }
 
-const SideDrawer = ({ isOpen, onClose, title, children }: SideDrawerProps) => {
+const SideDrawer = ({ isOpen, onClose, title, children, isWide }: SideDrawerProps) => {
     return (
         <AnimatePresence>
             {isOpen && (
                 <motion.div 
-                    className="drawer-overlay"
+                    className={`drawer-overlay ${isWide ? 'is-wide' : ''}`}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     onClick={onClose}
                 >
                     <motion.div 
-                        className="drawer-content lcars-panel"
+                        className={`drawer-content lcars-panel ${isWide ? 'wide' : ''}`}
                         initial={{ x: '100%', clipPath: 'inset(0 0 0 100%)' }}
                         animate={{ x: 0, clipPath: 'inset(0 0 0 0%)' }}
                         exit={{ x: '100%', clipPath: 'inset(0 0 0 100%)' }}

@@ -17,6 +17,7 @@ export interface Artifact {
   html: string;
   status: 'streaming' | 'complete' | 'error';
   error?: string;
+  isFavorite?: boolean;
 }
 
 export interface Session {
@@ -40,9 +41,11 @@ export interface SavedArtifact {
     html: string;
     folderId: string | null;
     timestamp: number;
+    isFavorite?: boolean;
 }
 
 export interface Folder {
     id: string;
     name: string;
+    color?: string;
 }

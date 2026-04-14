@@ -6,15 +6,16 @@
 //Vibe coded by ammaar@google.com
 
 import { GoogleGenAI, Type } from '@google/genai';
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import ReactDOM from 'react-dom/client';
 import confetti from 'canvas-confetti';
+import { motion, AnimatePresence } from 'motion/react';
 import './index.css';
 
 import { Artifact, Session, ComponentVariation, LayoutOption, SavedArtifact, Folder } from './types';
 import ErrorBoundary from './components/ErrorBoundary';
 import { INITIAL_PLACEHOLDERS } from './constants';
-import { generateId, playTechSound } from './utils';
+import { generateId, playTechSound, playTacticalFrequency } from './utils';
 
 import StarfieldBackground from './components/StarfieldBackground';
 import ArtifactCard from './components/ArtifactCard';
@@ -27,6 +28,7 @@ import {
     ArrowLeftIcon, 
     ArrowRightIcon, 
     ArrowUpIcon, 
+    ArrowDownIcon,
     GridIcon,
     DownloadIcon,
     CopyIcon,
@@ -38,7 +40,8 @@ import {
     LibraryIcon,
     ClockIcon,
     RotateCcwIcon,
-    LockIcon
+    LockIcon,
+    VaultIcon
 } from './components/Icons';
 
 // Polyfill for chrome.runtime.onMessage to suppress errors from external/extension scripts
@@ -58,9 +61,33 @@ if (typeof window !== 'undefined') {
     }
 }
 
+const MAX_HISTORY_SESSIONS = 50;
+const FOLDER_COLORS = [
+    '#FF5F1F', // Neon Orange
+    '#00E5FF', // Cyan
+    '#FF00FF', // Magenta
+    '#39FF14', // Lime
+    '#FFD700', // Gold
+    '#7B68EE', // Medium Slate Blue
+    '#FF4500', // Orange Red
+    '#00FA9A', // Medium Spring Green
+];
+
 function App() {
   const [isBooting, setIsBooting] = useState(true);
-  const [sessions, setSessions] = useState<Session[]>([]);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isInputCollapsed, setIsInputCollapsed] = useState(false);
+  const [isActionBarCollapsed, setIsActionBarCollapsed] = useState(true);
+  const [isLoadingVariations, setIsLoadingVariations] = useState(false);
+  const [sessions, setSessions] = useState<Session[]>(() => {
+      try {
+          const saved = localStorage.getItem('alchemy_history');
+          return saved ? JSON.parse(saved) : [];
+      } catch (e) {
+          console.warn("LocalStorage blocked", e);
+          return [];
+      }
+  });
   const [currentSessionIndex, setCurrentSessionIndex] = useState<number>(-1);
   const [focusedArtifactIndex, setFocusedArtifactIndex] = useState<number | null>(null);
   
@@ -72,7 +99,7 @@ function App() {
   
   const [drawerState, setDrawerState] = useState<{
       isOpen: boolean;
-      mode: 'code' | 'variations' | 'explain' | 'library' | 'save-to-folder' | 'history' | null;
+      mode: 'code' | 'variations' | 'explain' | 'library' | 'save-to-folder' | 'history' | 'sound-lab' | null;
       title: string;
       data: any; 
   }>({ isOpen: false, mode: null, title: '', data: null });
@@ -102,6 +129,7 @@ function App() {
       }
   });
 
+  const [selectedLibraryFolderId, setSelectedLibraryFolderId] = useState<string | null>(null);
   const [newFolderName, setNewFolderName] = useState('');
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renamingFolderName, setRenamingFolderName] = useState('');
@@ -117,6 +145,36 @@ function App() {
           localStorage.setItem('alchemy_folders', JSON.stringify(folders));
       } catch (e) {}
   }, [folders]);
+
+  useEffect(() => {
+      try {
+          localStorage.setItem('alchemy_history', JSON.stringify(sessions));
+      } catch (e) {}
+  }, [sessions]);
+
+  const toggleFavorite = useCallback((sessionId: string, artifactId: string) => {
+      setSessions(prev => prev.map(sess => {
+          if (sess.id === sessionId) {
+              return {
+                  ...sess,
+                  artifacts: sess.artifacts.map(art => {
+                      if (art.id === artifactId) {
+                          return { ...art, isFavorite: !art.isFavorite };
+                      }
+                      return art;
+                  })
+              };
+          }
+          return sess;
+      }));
+      
+      setSavedArtifacts(prev => prev.map(art => {
+          if (art.id === artifactId) {
+              return { ...art, isFavorite: !art.isFavorite };
+          }
+          return art;
+      }));
+  }, []);
 
   const [componentVariations, setComponentVariations] = useState<ComponentVariation[]>([]);
   const [isCopied, setIsCopied] = useState(false);
@@ -142,13 +200,20 @@ function App() {
 
   // Fix for mobile: reset scroll when focusing an item to prevent "overscroll" state
   useEffect(() => {
-    if (focusedArtifactIndex !== null && window.innerWidth <= 1024) {
-        if (gridScrollRef.current) {
-            gridScrollRef.current.scrollTop = 0;
+    if (focusedArtifactIndex !== null || drawerState.isOpen) {
+        setIsSidebarCollapsed(true);
+        setIsInputCollapsed(true);
+        if (focusedArtifactIndex !== null && window.innerWidth <= 1024) {
+            if (gridScrollRef.current) {
+                gridScrollRef.current.scrollTop = 0;
+            }
+            window.scrollTo(0, 0);
         }
-        window.scrollTo(0, 0);
+    } else {
+        setIsSidebarCollapsed(false);
+        setIsInputCollapsed(false);
     }
-  }, [focusedArtifactIndex]);
+  }, [focusedArtifactIndex, drawerState.isOpen]);
 
     // Cycle placeholders
     useEffect(() => {
@@ -189,6 +254,112 @@ function App() {
         };
         setTimeout(fetchDynamicPlaceholders, 1000);
     }, []);
+
+    const VARIATION_STYLES = [
+        "Cyberpunk", "Minimalist", "Neumorphic", "Glassmorphism", "Retro/Synthwave",
+        "Brutalist", "Bauhaus", "Swiss Modern", "Skeuomorphic", "Vaporwave",
+        " Solarized", "Nord", "Dracula", "Material Design", "Flat Design",
+        "8-bit / Pixel Art", "Art Deco", "Steampunk", "Bio-organic", "Holographic",
+        "Cyber-Y2K", "Acid Graphic", "Corporate Memphis", "Claymorphism", "Aurora"
+    ];
+
+    const LCARS_SOUNDS = [
+        { id: 'tactical', name: 'Tactical Beep', freq: 880, type: 'sine' as OscillatorType, duration: 0.1 },
+        { id: 'console', name: 'Console Input', freq: 440, type: 'sine' as OscillatorType, duration: 0.08 },
+        { id: 'data', name: 'Data Stream', freq: 1320, type: 'sine' as OscillatorType, duration: 0.05 },
+        { id: 'alert', name: 'System Alert', freq: 220, type: 'square' as OscillatorType, duration: 0.3 },
+        { id: 'link', name: 'Neural Link', freq: 660, type: 'triangle' as OscillatorType, duration: 0.15 },
+        { id: 'warp', name: 'Warp Drive', freq: 60, type: 'sawtooth' as OscillatorType, duration: 0.5 },
+        { id: 'comms', name: 'Comms Link', freq: 1100, type: 'sine' as OscillatorType, duration: 0.12 },
+        { id: 'shields', name: 'Shield Protocol', freq: 330, type: 'sine' as OscillatorType, duration: 0.4 },
+        { id: 'phaser', name: 'Phaser Charge', freq: 1760, type: 'sine' as OscillatorType, duration: 0.2 },
+        { id: 'chirp', name: 'Interface Chirp', freq: 2200, type: 'sine' as OscillatorType, duration: 0.05 },
+        { id: 'hum', name: 'Ambient Core', freq: 50, type: 'sine' as OscillatorType, duration: 1.0 },
+        { id: 'scan', name: 'Sensor Scan', freq: 440, type: 'sine' as OscillatorType, duration: 0.8, sweep: true },
+        { id: 'boot', name: 'System Boot', freq: 100, type: 'sawtooth' as OscillatorType, duration: 2.0 },
+    ];
+
+    const playPreviewSound = (sound: typeof LCARS_SOUNDS[0]) => {
+        if (['warp', 'comms', 'shield', 'scanning', 'tactical', 'ambient_hum', 'boot', 'generate', 'success', 'error'].includes(sound.id)) {
+            playTechSound(sound.id as any);
+        } else {
+            playTacticalFrequency(sound.freq, sound.duration, sound.type, (sound as any).sweep);
+        }
+    };
+
+    const handleDownloadSound = async (sound: typeof LCARS_SOUNDS[0]) => {
+        try {
+            const sampleRate = 44100;
+            const duration = sound.duration;
+            const length = Math.floor(sampleRate * duration);
+            const offlineCtx = new OfflineAudioContext(1, length, sampleRate);
+            
+            const osc = offlineCtx.createOscillator();
+            const gain = offlineCtx.createGain();
+            
+            osc.type = sound.type;
+            osc.frequency.setValueAtTime(sound.freq, 0);
+            if ((sound as any).sweep) {
+                osc.frequency.exponentialRampToValueAtTime(sound.freq * 2, duration);
+            }
+            
+            gain.gain.setValueAtTime(0.5, 0);
+            gain.gain.exponentialRampToValueAtTime(0.01, duration);
+            
+            osc.connect(gain);
+            gain.connect(offlineCtx.destination);
+            
+            osc.start();
+            osc.stop(duration);
+            
+            const renderedBuffer = await offlineCtx.startRendering();
+            
+            // Simple WAV encoder
+            const buffer = renderedBuffer.getChannelData(0);
+            const wavBuffer = new ArrayBuffer(44 + buffer.length * 2);
+            const view = new DataView(wavBuffer);
+            
+            const writeString = (offset: number, string: string) => {
+                for (let i = 0; i < string.length; i++) {
+                    view.setUint8(offset + i, string.charCodeAt(i));
+                }
+            };
+            
+            writeString(0, 'RIFF');
+            view.setUint32(4, 36 + buffer.length * 2, true);
+            writeString(8, 'WAVE');
+            writeString(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, 1, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true);
+            writeString(36, 'data');
+            view.setUint32(40, buffer.length * 2, true);
+            
+            let offset = 44;
+            for (let i = 0; i < buffer.length; i++) {
+                const sample = Math.max(-1, Math.min(1, buffer[i]));
+                view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+                offset += 2;
+            }
+            
+            const blob = new Blob([wavBuffer], { type: 'audio/wav' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `lcars_${sound.id}.wav`;
+            a.click();
+            URL.revokeObjectURL(url);
+            
+            setNotification({ message: `Sound protocol ${sound.id.toUpperCase()} downloaded.`, type: 'protocol' });
+        } catch (e) {
+            console.error("Download failed", e);
+            setNotification({ message: "Download protocol failed.", type: 'error' });
+        }
+    };
 
     const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
       setInputValue(event.target.value);
@@ -301,6 +472,7 @@ function App() {
     const currentArtifact = currentSession.artifacts[focusedArtifactIndex];
 
     setIsLoading(true);
+    setIsLoadingVariations(true);
     setComponentVariations([]);
     setDrawerState({ isOpen: true, mode: 'variations', title: 'Neural Variations', data: currentArtifact.id });
 
@@ -351,6 +523,7 @@ Required JSON Output Format (stream ONE object per line):
         console.error("Error generating variations:", e);
     } finally {
         setIsLoading(false);
+        setIsLoadingVariations(false);
     }
   }, [sessions, currentSessionIndex, focusedArtifactIndex]);
 
@@ -381,6 +554,32 @@ Required JSON Output Format (stream ONE object per line):
       }
   };
 
+  const triggerLcarsConfetti = () => {
+    const colors = ['#FF5F1F', '#00E5FF', '#FF00FF', '#39FF14', '#FFD700'];
+    const end = Date.now() + 2 * 1000;
+
+    (function frame() {
+      confetti({
+        particleCount: 3,
+        angle: 60,
+        spread: 55,
+        origin: { x: 0 },
+        colors: colors
+      });
+      confetti({
+        particleCount: 3,
+        angle: 120,
+        spread: 55,
+        origin: { x: 1 },
+        colors: colors
+      });
+
+      if (Date.now() < end) {
+        requestAnimationFrame(frame);
+      }
+    }());
+  };
+
   const commitFocusedAsBase = () => {
       const currentSession = sessions[currentSessionIndex];
       if (!currentSession || focusedArtifactIndex === null) return;
@@ -399,6 +598,8 @@ Required JSON Output Format (stream ONE object per line):
       setBaseRef({ sessionId: currentSession.id, artifactIndex: focusedArtifactIndex });
       setInputMode('revise');
       setFocusedArtifactIndex(null); // Optional: close focus mode to show grid, or keep it open. Let's close it to show the badge.
+      triggerLcarsConfetti();
+      playTechSound('boot');
       setTimeout(() => inputRef.current?.focus(), 100);
   };
 
@@ -455,7 +656,10 @@ Required JSON Output Format (stream ONE object per line):
           brief: baseSession.brief
       };
 
-      setSessions(prev => [...prev, newSession]);
+      setSessions(prev => {
+          const updated = [...prev, newSession];
+          return updated.length > MAX_HISTORY_SESSIONS ? updated.slice(updated.length - MAX_HISTORY_SESSIONS) : updated;
+      });
       setCurrentSessionIndex(sessions.length);
       setFocusedArtifactIndex(null);
 
@@ -594,7 +798,10 @@ Return the revised HTML only.
         artifacts: placeholderArtifacts
     };
 
-    setSessions(prev => [...prev, newSession]);
+    setSessions(prev => {
+        const updated = [...prev, newSession];
+        return updated.length > MAX_HISTORY_SESSIONS ? updated.slice(updated.length - MAX_HISTORY_SESSIONS) : updated;
+    });
     setCurrentSessionIndex(sessions.length); 
     setFocusedArtifactIndex(null); 
 
@@ -1076,6 +1283,7 @@ Rules:
             isOpen={drawerState.isOpen} 
             onClose={() => setDrawerState(s => ({...s, isOpen: false}))} 
             title={drawerState.title}
+            isWide={drawerState.mode === 'library'}
         >
             {isLoadingDrawer && (
                  <div className="loading-state">
@@ -1126,15 +1334,48 @@ Rules:
                 </div>
             )}
 
+            {drawerState.mode === 'sound-lab' && (
+                <div className="sound-lab-grid">
+                    <button 
+                        className="sound-init-btn"
+                        onClick={() => { playTechSound('boot'); setNotification({ message: "Neural Audio Link Established", type: "protocol" }); }}
+                    >
+                        INITIALIZE AUDIO PROTOCOL
+                    </button>
+                    {LCARS_SOUNDS.map(sound => (
+                        <div key={sound.id} className="sound-btn lcars-style" onClick={() => playPreviewSound(sound)}>
+                            <div className="sound-btn-accent"></div>
+                            <div className="sound-btn-content">
+                                <span className="sound-id">{sound.id.toUpperCase()}</span>
+                                <span className="sound-name">{sound.name}</span>
+                            </div>
+                            <button 
+                                className="sound-download-btn"
+                                onClick={(e) => { e.stopPropagation(); handleDownloadSound(sound); }}
+                            >
+                                DOWNLOAD
+                            </button>
+                        </div>
+                    ))}
+                    <div className="sound-lab-info">
+                        <p>Select a frequency to preview the interface feedback protocol. These sounds are synthesized locally via the Neural Audio Engine for zero-latency tactical response.</p>
+                    </div>
+                </div>
+            )}
+
             {drawerState.mode === 'history' && (
                 <div className="history-container">
+                    <div className="history-info-banner">
+                        <InfoIcon />
+                        <p>History is temporary and capped at {MAX_HISTORY_SESSIONS} sessions. Use the <strong>Vault</strong> to permanently save your favorite designs.</p>
+                    </div>
                     <div className="history-list">
                         {sessions.slice().reverse().map((session, idx) => (
                             <div key={session.id} className="history-item" onClick={() => {
-                                playTechSound('click');
+                                playTechSound('warp');
                                 const originalIdx = sessions.length - 1 - idx;
                                 setCurrentSessionIndex(originalIdx);
-                                setFocusedArtifactIndex(null);
+                                setFocusedArtifactIndex(0); // Animate to the first artifact of that session
                                 setDrawerState(s => ({...s, isOpen: false}));
                             }}>
                                 <div className="history-item-header">
@@ -1164,23 +1405,53 @@ Rules:
             )}
             
             {drawerState.mode === 'variations' && (
-                <div className="sexy-grid">
-                    {componentVariations.map((v, i) => (
-                         <div key={i} className="sexy-card group">
-                             <div className="sexy-preview">
-                                 <iframe srcDoc={v.html} title={v.name} sandbox="allow-scripts allow-same-origin" />
-                                 <div className="sexy-card-overlay">
-                                     <button className="sexy-action-btn apply" onClick={() => applyVariation(v.html, false)}>
-                                         <CheckIcon /> Apply
-                                     </button>
-                                     <button className="sexy-action-btn revise" onClick={() => applyVariation(v.html, true)}>
-                                         <SparklesIcon /> Revise
-                                     </button>
-                                 </div>
-                             </div>
-                             <div className="sexy-label">{v.name}</div>
-                         </div>
-                    ))}
+                <div className="variations-container" style={{ padding: '20px' }}>
+                    {isLoadingVariations ? (
+                        <div className="variations-loader">
+                            <div className="dna-spinner">
+                                <div className="dna-dot" style={{ animationDelay: '0s' }}></div>
+                                <div className="dna-dot" style={{ animationDelay: '0.2s' }}></div>
+                                <div className="dna-dot" style={{ animationDelay: '0.4s' }}></div>
+                                <div className="dna-dot" style={{ animationDelay: '0.6s' }}></div>
+                                <div className="dna-dot" style={{ animationDelay: '0.8s' }}></div>
+                            </div>
+                            <div className="lcars-header-accent-small" style={{ color: '#a855f7', marginTop: '20px' }}>SEQUENCING_VARIATIONS</div>
+                        </div>
+                    ) : (
+                        <div className="sexy-grid">
+                            {componentVariations.map((v, i) => (
+                                <div key={i} className="sexy-card group" onClick={() => {
+                                    playTechSound('boot');
+                                    const newSession: Session = {
+                                        id: generateId(),
+                                        kind: 'initial',
+                                        prompt: `Variation: ${v.name}`,
+                                        timestamp: Date.now(),
+                                        artifacts: [{
+                                            id: generateId(),
+                                            styleName: v.name,
+                                            html: v.html,
+                                            status: 'complete'
+                                        }]
+                                    };
+                                    setSessions(prev => [...prev, newSession]);
+                                    setCurrentSessionIndex(sessions.length);
+                                    setFocusedArtifactIndex(0);
+                                    setDrawerState(s => ({...s, isOpen: false}));
+                                }}>
+                                    <div className="sexy-preview">
+                                        <iframe srcDoc={v.html} title={v.name} sandbox="allow-scripts" />
+                                        <div className="sexy-card-overlay">
+                                            <div className="lcars-btn-inner">APPLY DNA</div>
+                                        </div>
+                                    </div>
+                                    <div className="sexy-label lcars-label">
+                                        <span>{v.name.toUpperCase()}</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -1193,7 +1464,8 @@ Rules:
                                 name: currentSession?.prompt || 'Untitled',
                                 html: drawerState.data.html,
                                 folderId: null,
-                                timestamp: Date.now()
+                                timestamp: Date.now(),
+                                isFavorite: drawerState.data.isFavorite
                             }]);
                             setDrawerState(s => ({...s, isOpen: false}));
                         }}>
@@ -1206,7 +1478,8 @@ Rules:
                                     name: currentSession?.prompt || 'Untitled',
                                     html: drawerState.data.html,
                                     folderId: f.id,
-                                    timestamp: Date.now()
+                                    timestamp: Date.now(),
+                                    isFavorite: drawerState.data.isFavorite
                                 }]);
                                 setDrawerState(s => ({...s, isOpen: false}));
                             }}>
@@ -1222,14 +1495,16 @@ Rules:
                             onChange={(e) => setNewFolderName(e.target.value)}
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter' && newFolderName.trim()) {
-                                    setFolders(prev => [...prev, { id: generateId(), name: newFolderName.trim() }]);
+                                    const color = FOLDER_COLORS[folders.length % FOLDER_COLORS.length];
+                                    setFolders(prev => [...prev, { id: generateId(), name: newFolderName.trim(), color }]);
                                     setNewFolderName('');
                                 }
                             }}
                         />
                         <button onClick={() => {
                             if (newFolderName.trim()) {
-                                setFolders(prev => [...prev, { id: generateId(), name: newFolderName.trim() }]);
+                                const color = FOLDER_COLORS[folders.length % FOLDER_COLORS.length];
+                                setFolders(prev => [...prev, { id: generateId(), name: newFolderName.trim(), color }]);
                                 setNewFolderName('');
                             }
                         }}>
@@ -1241,110 +1516,152 @@ Rules:
 
             {drawerState.mode === 'library' && (
                 <div className="library-container">
-                    <div className="library-folders">
-                        <h3>Folders</h3>
-                        <div className="folder-list">
-                            <button className="folder-item">
-                                <FolderIcon /> All Artifacts
+                    <nav className="library-folders">
+                        <div className="elbow-top"></div>
+                        <button 
+                            className={`nav-block ${selectedLibraryFolderId === null ? 'active active-gold' : ''}`}
+                            onClick={() => { playTechSound('click'); setSelectedLibraryFolderId(null); }}
+                        >
+                            ALL.00
+                        </button>
+                        {folders.map((f, i) => (
+                            <button 
+                                key={f.id}
+                                className={`nav-block ${selectedLibraryFolderId === f.id ? 'active' : ''} ${i % 2 === 0 ? 'sky' : 'gold'}`}
+                                onClick={() => { playTechSound('scanning'); setSelectedLibraryFolderId(f.id); }}
+                            >
+                                {f.name.toUpperCase().slice(0, 8)}.{String(i + 1).padStart(2, '0')}
                             </button>
-                            {folders.map(f => (
-                                <div key={f.id} className="folder-item-wrapper">
-                                    {renamingFolderId === f.id ? (
-                                        <input
-                                            type="text"
-                                            className="folder-item renaming-input"
-                                            value={renamingFolderName}
-                                            onChange={(e) => setRenamingFolderName(e.target.value)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') {
-                                                    if (renamingFolderName.trim()) {
-                                                        setFolders(prev => prev.map(folder => folder.id === f.id ? { ...folder, name: renamingFolderName.trim() } : folder));
-                                                    }
-                                                    setRenamingFolderId(null);
-                                                } else if (e.key === 'Escape') {
-                                                    setRenamingFolderId(null);
-                                                }
-                                            }}
-                                            onBlur={() => {
-                                                if (renamingFolderName.trim()) {
-                                                    setFolders(prev => prev.map(folder => folder.id === f.id ? { ...folder, name: renamingFolderName.trim() } : folder));
-                                                }
-                                                setRenamingFolderId(null);
-                                            }}
-                                            autoFocus
-                                        />
-                                    ) : (
-                                        <button className="folder-item" onClick={() => {
-                                            // Select folder to view artifacts (not implemented yet, just showing all for now)
-                                        }}>
-                                            <FolderIcon /> {f.name}
-                                        </button>
-                                    )}
-                                    <button className="delete-folder-btn" style={{color: 'var(--text-primary)', background: 'rgba(255,255,255,0.1)', borderColor: 'rgba(255,255,255,0.2)'}} onClick={() => {
-                                        setRenamingFolderId(f.id);
-                                        setRenamingFolderName(f.name);
-                                    }}>Rename</button>
-                                    <button className="delete-folder-btn" onClick={() => {
-                                        setFolders(prev => prev.filter(folder => folder.id !== f.id));
-                                        setSavedArtifacts(prev => prev.map(art => art.folderId === f.id ? { ...art, folderId: null } : art));
-                                    }}>Delete</button>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                    <div className="library-artifacts">
-                        <h3>Saved Artifacts</h3>
-                        <div className="sexy-grid">
-                            {savedArtifacts.map(art => (
-                                <div key={art.id} className="sexy-card" onClick={() => {
-                                    // Load artifact logic
-                                    const newSession: Session = {
-                                        id: generateId(),
-                                        kind: 'initial',
-                                        prompt: art.name,
-                                        timestamp: Date.now(),
-                                        artifacts: [{
-                                            id: art.id,
-                                            styleName: 'Loaded from Vault',
-                                            html: art.html,
-                                            status: 'complete'
-                                        }]
-                                    };
-                                    setSessions(prev => [...prev, newSession]);
-                                    setCurrentSessionIndex(sessions.length);
-                                    setFocusedArtifactIndex(0);
-                                    setDrawerState(s => ({...s, isOpen: false}));
-                                }}>
-                                    <div className="sexy-preview">
-                                        <iframe srcDoc={art.html} title={art.name} sandbox="allow-scripts allow-same-origin" />
+                        ))}
+                        <div style={{ flexGrow: 1 }}></div>
+                        <button 
+                            className="nav-block gold" 
+                            style={{ height: '60px', borderRadius: '20px 0 0 40px', alignItems: 'flex-end', paddingBottom: '10px' }}
+                            onClick={() => {
+                                const name = prompt("Enter folder name:");
+                                if (name?.trim()) {
+                                    const color = FOLDER_COLORS[folders.length % FOLDER_COLORS.length];
+                                    setFolders(prev => [...prev, { id: generateId(), name: name.trim(), color }]);
+                                }
+                            }}
+                        >
+                            NEW_DIR
+                        </button>
+                    </nav>
+
+                    <main className="library-artifacts">
+                        <AnimatePresence mode="wait">
+                            <motion.section 
+                                key={selectedLibraryFolderId || 'all'}
+                                initial={{ opacity: 0, x: -40, scaleX: 0.9 }}
+                                animate={{ opacity: 1, x: 0, scaleX: 1 }}
+                                exit={{ opacity: 0, x: -40, scaleX: 0.9 }}
+                                transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                                className="vitrified-module"
+                            >
+                                <div className="scanner-line"></div>
+                                <header className="module-header">
+                                    <div>
+                                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: '#ffcc33' }}>
+                                            VAULT // {selectedLibraryFolderId ? folders.find(f => f.id === selectedLibraryFolderId)?.name.toUpperCase() : 'ALL_DATA'}
+                                        </span>
+                                        <h1 className="module-title">Vitrified Storage</h1>
                                     </div>
-                                    <div className="sexy-label">{art.name}</div>
+                                    <div style={{ textAlign: 'right' }}>
+                                        <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'white' }}>
+                                            {savedArtifacts.filter(art => selectedLibraryFolderId === null || art.folderId === selectedLibraryFolderId).length}
+                                        </div>
+                                        <div style={{ fontSize: '0.6rem', color: '#70c4ff' }}>RECORDS</div>
+                                    </div>
+                                </header>
+
+                                <div className="sexy-grid">
+                                    {savedArtifacts
+                                        .filter(art => selectedLibraryFolderId === null || art.folderId === selectedLibraryFolderId)
+                                        .map(art => (
+                                            <motion.div 
+                                                key={art.id} 
+                                                layout
+                                                initial={{ opacity: 0, scale: 0.8 }}
+                                                animate={{ opacity: 1, scale: 1 }}
+                                                className="sexy-card lcars-card" 
+                                                onClick={() => {
+                                                    playTechSound('boot');
+                                                    const newSession: Session = {
+                                                        id: generateId(),
+                                                        kind: 'initial',
+                                                        prompt: art.name,
+                                                        timestamp: Date.now(),
+                                                        artifacts: [{
+                                                            id: art.id,
+                                                            styleName: 'Loaded from Vault',
+                                                            html: art.html,
+                                                            status: 'complete',
+                                                            isFavorite: art.isFavorite
+                                                        }]
+                                                    };
+                                                    setSessions(prev => [...prev, newSession]);
+                                                    setCurrentSessionIndex(sessions.length);
+                                                    setFocusedArtifactIndex(0);
+                                                    setDrawerState(s => ({...s, isOpen: false}));
+                                                }}
+                                            >
+                                                <div className="sexy-preview">
+                                                    <iframe srcDoc={art.html} title={art.name} sandbox="allow-scripts" />
+                                                    <div className="sexy-card-overlay">
+                                                        <div className="lcars-btn-inner">ACCESS</div>
+                                                    </div>
+                                                </div>
+                                                <div className="sexy-label lcars-label">
+                                                    <span>{art.name.toUpperCase()}</span>
+                                                </div>
+                                            </motion.div>
+                                        ))}
                                 </div>
-                            ))}
-                        </div>
-                    </div>
+
+                                {savedArtifacts.filter(art => selectedLibraryFolderId === null || art.folderId === selectedLibraryFolderId).length === 0 && (
+                                    <div className="empty-vault" style={{ padding: '40px', textAlign: 'center', opacity: 0.5 }}>
+                                        <p>NO DATA DETECTED IN THIS SECTOR</p>
+                                    </div>
+                                )}
+                            </motion.section>
+                        </AnimatePresence>
+                    </main>
                 </div>
             )}
         </SideDrawer>
 
+        <StarfieldBackground 
+            amount={1200}
+            speed={40}
+            maxDepth={1000}
+            maxSize={2}
+            followMouse={true}
+        />
+
         <div className="immersive-app">
             {isBooting && <BootSequence onComplete={() => setIsBooting(false)} />}
-            <StarfieldBackground 
-                amount={1500}
-                speed={40}
-                maxDepth={1000}
-                maxSize={2.5}
-                followMouse={true}
-            />
+
+            <nav className={`side-navigation ${isSidebarCollapsed ? 'collapsed' : ''}`}>
+                <button className="side-nav-toggle" onClick={() => { playTechSound('click'); setIsSidebarCollapsed(!isSidebarCollapsed); }}>
+                    {isSidebarCollapsed ? <ArrowRightIcon /> : <ArrowLeftIcon />}
+                </button>
+                <div className="side-nav-content">
+                    <button className="side-nav-btn" onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'history', title: 'Neural Logs', data: null }); }}>
+                        <ClockIcon /> <span>History</span>
+                    </button>
+                    <button className="side-nav-btn" onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'library', title: 'Data Vault', data: null }); }}>
+                        <VaultIcon /> <span>Vault</span>
+                    </button>
+                    <button className="side-nav-btn" onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'sound-lab', title: 'Sound Lab', data: null }); }}>
+                        <SparklesIcon /> <span>Sounds</span>
+                    </button>
+                </div>
+            </nav>
 
             <header className="app-header">
                 <div className="header-actions">
-                    <button className="library-nav-button" onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'history', title: 'Neural Logs', data: null }); }}>
-                        <ClockIcon /> History
-                    </button>
-                    <button className="library-nav-button" onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'library', title: 'Data Vault', data: null }); }}>
-                        <LibraryIcon /> Vault
-                    </button>
+                    {/* Header actions can go here if needed */}
                 </div>
             </header>
 
@@ -1404,6 +1721,7 @@ Rules:
                                             index={aIndex}
                                             onClick={() => { playTechSound('click'); setFocusedArtifactIndex(aIndex); }}
                                             onRetry={() => { playTechSound('click'); handleRetryArtifact(session.id, artifact.id); }}
+                                            onToggleFavorite={() => toggleFavorite(session.id, artifact.id)}
                                         />
                                     );
                                 })}
@@ -1424,89 +1742,140 @@ Rules:
                 </button>
              )}
 
-            <div className={`action-bar ${focusedArtifactIndex !== null ? 'visible' : ''}`}>
-                 <div className="active-prompt-label">
-                    {currentSession?.prompt}
-                 </div>
-                 <div className="action-buttons">
+             <button 
+                className="drawer-toggle-right nav-handle" 
+                style={{ right: 0, borderRadius: '40px 0 0 40px', width: '40px', height: '60px' }}
+                onClick={() => { 
+                    playTechSound('click'); 
+                    setDrawerState(s => ({ 
+                        isOpen: !s.isOpen, 
+                        mode: s.mode || 'history', 
+                        title: s.title || 'Neural Logs', 
+                        data: s.data 
+                    })); 
+                }}
+                aria-label="Toggle Drawer"
+             >
+                {drawerState.isOpen ? <ArrowRightIcon /> : <ArrowLeftIcon />}
+             </button>
+
+            <div className="action-bar-top">
+                {focusedArtifactIndex !== null && (
                     <button 
-                        className={`base-button ${baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex ? 'is-active' : ''}`}
-                        onClick={() => { playTechSound('click'); commitFocusedAsBase(); }} 
-                        disabled={currentSession?.artifacts[focusedArtifactIndex || 0]?.status !== 'complete'}
+                        className="purple-arrow-toggle" 
+                        onClick={() => { playTechSound('click'); setIsActionBarCollapsed(!isActionBarCollapsed); }}
+                        aria-label="Toggle Actions"
                     >
-                        {baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex ? <LockIcon /> : <CheckIcon />}
-                        {baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex ? 'Base DNA Locked' : 'Use as Base'}
+                        <motion.div
+                            animate={{ rotate: isActionBarCollapsed ? 180 : 0 }}
+                        >
+                            <ArrowUpIcon />
+                        </motion.div>
                     </button>
-                    {(baseRef || baseHistory.length > 0) && (
-                        <button onClick={() => { playTechSound('click'); undoBase(); }}>
-                            <RotateCcwIcon /> Undo
-                        </button>
+                )}
+
+                <AnimatePresence>
+                    {!isActionBarCollapsed && focusedArtifactIndex !== null && (
+                        <motion.div 
+                            initial={{ opacity: 0, y: -20, scale: 0.9 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -20, scale: 0.9 }}
+                            className="action-bar visible"
+                            style={{ position: 'relative', bottom: 'auto' }}
+                        >
+                            <div className="active-prompt-label">
+                                {currentSession?.prompt}
+                            </div>
+                            <div className="action-buttons">
+                                <button 
+                                    className={`base-button ${baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex ? 'is-active' : ''}`}
+                                    onClick={() => { playTechSound('click'); commitFocusedAsBase(); }}
+                                    disabled={baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex}
+                                >
+                                    {baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex ? <CheckIcon /> : <RotateCcwIcon />}
+                                    {baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex ? 'BASE DNA SET' : 'USE AS BASE DNA'}
+                                </button>
+                                <button onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'variations', title: 'Neural Variations', data: null }); }}>
+                                    <SparklesIcon /> Variations
+                                </button>
+                                <button onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'explain', title: 'Neural Analysis', data: null }); }}>
+                                    <InfoIcon /> Explain
+                                </button>
+                                <button onClick={() => {
+                                    playTechSound('click');
+                                    const art = currentSession.artifacts[focusedArtifactIndex];
+                                    setDrawerState({ isOpen: true, mode: 'save-to-folder', title: 'Vault Protocol', data: art });
+                                }}>
+                                    <VaultIcon /> Save to Vault
+                                </button>
+                                <button onClick={() => {
+                                    playTechSound('click');
+                                    const art = currentSession.artifacts[focusedArtifactIndex];
+                                    setDrawerState({ isOpen: true, mode: 'code', title: 'Source Matrix', data: art.html });
+                                }}>
+                                    <CodeIcon /> Source
+                                </button>
+                                <button onClick={() => {
+                                    playTechSound('click');
+                                    const artifact = currentSession.artifacts[focusedArtifactIndex];
+                                    navigator.clipboard.writeText(artifact.html);
+                                    setNotification({ message: 'DNA SEQUENCE COPIED', type: 'protocol' });
+                                    setTimeout(() => setNotification(null), 3000);
+                                }}>
+                                    <CopyIcon /> Copy
+                                </button>
+                                <button onClick={() => {
+                                    playTechSound('click');
+                                    const artifact = currentSession.artifacts[focusedArtifactIndex];
+                                    const blob = new Blob([artifact.html], { type: 'text/html' });
+                                    const url = URL.createObjectURL(blob);
+                                    const a = document.createElement('a');
+                                    a.href = url;
+                                    a.download = `artifact-${artifact.id}.html`;
+                                    a.click();
+                                }}>
+                                    <DownloadIcon /> Download
+                                </button>
+                            </div>
+                        </motion.div>
                     )}
-                    <button onClick={() => { playTechSound('click'); setFocusedArtifactIndex(null); }}>
-                        <GridIcon /> Grid View
-                    </button>
-                    <button onClick={() => { playTechSound('click'); setIsVariationsModalOpen(true); }} disabled={isLoading}>
-                        <SparklesIcon /> Variations
-                    </button>
-                    <button onClick={() => { playTechSound('click'); handleExplain(); }} disabled={isLoading}>
-                        <InfoIcon /> Explain
-                    </button>
-                    <button onClick={() => {
-                        playTechSound('click');
-                        const art = currentSession.artifacts[focusedArtifactIndex || 0];
-                        setDrawerState({ isOpen: true, mode: 'save-to-folder', title: 'Save to Vault', data: art });
-                    }}>
-                        <HeartIcon /> Vault
-                    </button>
-                    <button onClick={() => { playTechSound('click'); handleShowCode(); }}>
-                        <CodeIcon /> Source
-                    </button>
-                    <button onClick={() => {
-                        playTechSound('click');
-                        const art = currentSession.artifacts[focusedArtifactIndex || 0];
-                        handleCopyCode(art.html, true);
-                    }}>
-                        {isActionBarCopied ? <CheckIcon /> : <CopyIcon />} {isActionBarCopied ? 'Copied' : 'Copy'}
-                    </button>
-                    <button onClick={() => {
-                        playTechSound('click');
-                        const art = currentSession.artifacts[focusedArtifactIndex || 0];
-                        handleDownload(art.html, `flash-ui-${art.id}.html`);
-                    }}>
-                        <DownloadIcon /> Download
-                    </button>
-                 </div>
+                </AnimatePresence>
             </div>
 
-            <div className="floating-input-container">
-                <button className="lcars-surprise-btn" onClick={handleSurpriseMe} disabled={isLoading}>
-                    <SparklesIcon />
+            <div className={`floating-input-container ${isInputCollapsed ? 'collapsed' : ''}`}>
+                <button className="input-collapse-toggle" onClick={() => { playTechSound('click'); setIsInputCollapsed(!isInputCollapsed); }}>
+                    {isInputCollapsed ? <ArrowUpIcon /> : <ArrowDownIcon />}
                 </button>
-                <div className={`input-wrapper ${isLoading ? 'loading' : ''}`}>
-                    {(!inputValue && !isLoading) && (
-                        <div className="animated-placeholder" key={placeholderIndex}>
-                            <span className="placeholder-text">{placeholders[placeholderIndex]}</span>
-                            <span className="tab-hint">Tab</span>
-                        </div>
-                    )}
-                    {!isLoading ? (
-                        <input 
-                            ref={inputRef}
-                            type="text" 
-                            value={inputValue} 
-                            onChange={handleInputChange} 
-                            onKeyDown={handleKeyDown} 
-                            disabled={isLoading} 
-                        />
-                    ) : (
-                        <div className="input-generating-label">
-                            <span className="generating-prompt-text">{currentSession?.prompt}</span>
-                            <ThinkingIcon />
-                        </div>
-                    )}
-                    <button className="send-button" onClick={() => { playTechSound('click'); handleSendMessage(); }} disabled={isLoading || !inputValue.trim()}>
-                        <ArrowUpIcon />
+                <div className="input-container-content">
+                    <button className="lcars-surprise-btn" onClick={handleSurpriseMe} disabled={isLoading}>
+                        <SparklesIcon />
                     </button>
+                    <div className={`input-wrapper ${isLoading ? 'loading' : ''}`}>
+                        {(!inputValue && !isLoading) && (
+                            <div className="animated-placeholder" key={placeholderIndex}>
+                                <span className="placeholder-text">{placeholders[placeholderIndex]}</span>
+                                <span className="tab-hint">Tab</span>
+                            </div>
+                        )}
+                        {!isLoading ? (
+                            <input 
+                                ref={inputRef}
+                                type="text" 
+                                value={inputValue} 
+                                onChange={handleInputChange} 
+                                onKeyDown={handleKeyDown} 
+                                disabled={isLoading} 
+                            />
+                        ) : (
+                            <div className="input-generating-label">
+                                <span className="generating-prompt-text">{currentSession?.prompt}</span>
+                                <ThinkingIcon />
+                            </div>
+                        )}
+                        <button className="send-button" onClick={() => { playTechSound('click'); handleSendMessage(); }} disabled={isLoading || !inputValue.trim()}>
+                            <ArrowUpIcon />
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1520,11 +1889,9 @@ Rules:
                         <label>What style do you want the variations in?</label>
                         <select value={variationStyle} onChange={e => setVariationStyle(e.target.value)}>
                             <option value="Custom">Custom...</option>
-                            <option value="Cyberpunk">Cyberpunk</option>
-                            <option value="Minimalist">Minimalist</option>
-                            <option value="Neumorphic">Neumorphic</option>
-                            <option value="Glassmorphism">Glassmorphism</option>
-                            <option value="Retro/Synthwave">Retro/Synthwave</option>
+                            {VARIATION_STYLES.map(style => (
+                                <option key={style} value={style}>{style}</option>
+                            ))}
                         </select>
                         {variationStyle === 'Custom' && (
                             <input 
@@ -1575,7 +1942,8 @@ Rules:
 
 const rootElement = document.getElementById('root');
 if (rootElement) {
-  const root = ReactDOM.createRoot(rootElement);
+  const root = (window as any)._reactRoot || ReactDOM.createRoot(rootElement);
+  (window as any)._reactRoot = root;
   root.render(
     <React.StrictMode>
       <ErrorBoundary>
