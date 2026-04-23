@@ -11,10 +11,12 @@ import ReactDOM from 'react-dom/client';
 import confetti from 'canvas-confetti';
 import { motion, AnimatePresence } from 'motion/react';
 import './index.css';
-
+import JSZip from 'jszip';
+import html2canvas from 'html2canvas';
 import { Artifact, Session, ComponentVariation, LayoutOption, SavedArtifact, Folder } from './types';
 import ErrorBoundary from './components/ErrorBoundary';
 import { INITIAL_PLACEHOLDERS } from './constants';
+import { useBaseDNA } from './src/hooks/useBaseDNA';
 import { generateId, playTechSound, playTacticalFrequency } from './utils';
 
 import StarfieldBackground from './components/StarfieldBackground';
@@ -91,22 +93,33 @@ function App() {
   const [currentSessionIndex, setCurrentSessionIndex] = useState<number>(-1);
   const [focusedArtifactIndex, setFocusedArtifactIndex] = useState<number | null>(null);
   
+  // ARTIFACT_OS v7.0.0_RESTRUCTURE STATES
+  const [isNavExpanded, setIsNavExpanded] = useState(false);
+  const [isNavVisible, setIsNavVisible] = useState(false);
+  const [isTopMenuOpen, setIsTopMenuOpen] = useState(false);
+  const [isBottomInputOpen, setIsBottomInputOpen] = useState(false);
+  const [shellTransform, setShellTransform] = useState({ rotateX: 0, rotateY: 0 });
+  
   const [inputValue, setInputValue] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const [placeholders, setPlaceholders] = useState<string[]>(INITIAL_PLACEHOLDERS);
   const [notification, setNotification] = useState<{ message: string; type: 'error' | 'info' | 'protocol' } | null>(null);
   
+  // SYSTEM OVERSIGHT: Detailed Debug Log capture for debugging in isolation
+  const [sysFaults, setSysFaults] = useState<{id: string; time: string; type: string; message: string; stack?: string}[]>([]);
+
   const [drawerState, setDrawerState] = useState<{
       isOpen: boolean;
       mode: 'code' | 'variations' | 'explain' | 'library' | 'save-to-folder' | 'history' | 'sound-lab' | null;
       title: string;
-      data: any; 
+      data: any;
+      artifact?: Artifact;
+      prompt?: string;
   }>({ isOpen: false, mode: null, title: '', data: null });
 
   const [inputMode, setInputMode] = useState<'prompt' | 'revise'>('prompt');
-  const [baseRef, setBaseRef] = useState<{ sessionId: string; artifactIndex: number } | null>(null);
-  const [baseHistory, setBaseHistory] = useState<{ sessionId: string; artifactIndex: number }[]>([]);
+  const { baseRef, setBase, clearBase, undoBase, getBaseArtifact } = useBaseDNA(sessions);
 
   const [savedArtifacts, setSavedArtifacts] = useState<SavedArtifact[]>(() => {
       try {
@@ -140,6 +153,30 @@ function App() {
       } catch (e) {}
   }, [savedArtifacts]);
 
+  // ARTIFACT_OS ZERO-BLIND-SPOT GLOBAL ERROR MONITORING
+  useEffect(() => {
+      const handleGlobalError = (event: ErrorEvent) => {
+          console.error("GLOBAL RUNTIME FAULT:", event.error || event.message);
+          setNotification({ message: `SYS_FAULT: ${event.message}`, type: 'error' });
+          setSysFaults(prev => [...prev, { id: generateId(), time: new Date().toLocaleTimeString(), type: 'Global', message: event.message, stack: event.error?.stack }]);
+      };
+      
+      const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+          console.error("UNHANDLED PROMISE FAULT:", event.reason);
+          const msg = event.reason?.message || 'Unknown Promise Rejection';
+          setNotification({ message: `ASYNC_FAULT: ${msg}`, type: 'error' });
+          setSysFaults(prev => [...prev, { id: generateId(), time: new Date().toLocaleTimeString(), type: 'Promise Rejection', message: msg, stack: event.reason?.stack }]);
+      };
+
+      window.addEventListener('error', handleGlobalError);
+      window.addEventListener('unhandledrejection', handleUnhandledRejection);
+
+      return () => {
+          window.removeEventListener('error', handleGlobalError);
+          window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+      };
+  }, []);
+
   useEffect(() => {
       try {
           localStorage.setItem('alchemy_folders', JSON.stringify(folders));
@@ -151,6 +188,16 @@ function App() {
           localStorage.setItem('alchemy_history', JSON.stringify(sessions));
       } catch (e) {}
   }, [sessions]);
+
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      const xAxis = (window.innerWidth / 2 - e.pageX) / 100;
+      const yAxis = (window.innerHeight / 2 - e.pageY) / 100;
+      setShellTransform({ rotateX: -yAxis, rotateY: xAxis });
+    };
+    window.addEventListener('mousemove', handleMouseMove);
+    return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, []);
 
   const toggleFavorite = useCallback((sessionId: string, artifactId: string) => {
       setSessions(prev => prev.map(sess => {
@@ -400,9 +447,14 @@ function App() {
       }
   };
 
-  const handleDownload = (html: string, filename: string) => {
-      // Wrap snippet in a full standalone HTML document
-      const fullHtml = `<!DOCTYPE html>
+  const handleDownload = async (html: string, filename: string, artifact?: Artifact, sessionPrompt?: string) => {
+      setNotification({ message: "Initializing download protocol...", type: 'protocol' });
+      
+      try {
+          const zip = new JSZip();
+          
+          // 1. HTML Source
+          const fullHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -410,7 +462,7 @@ function App() {
     <title>${filename.replace('.html', '')}</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        body { margin: 0; padding: 0; font-family: 'Inter', sans-serif; background: #fff; }
+        body { margin: 0; padding: 0; font-family: 'Inter', sans-serif; background: #000; color: #fff; }
         * { box-sizing: border-box; }
     </style>
 </head>
@@ -418,16 +470,93 @@ function App() {
     ${html}
 </body>
 </html>`;
+          zip.file("index.html", fullHtml);
 
-      const blob = new Blob([fullHtml], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+          // 2. README.md
+          const readmeContent = `# UI Artifact: ${artifact?.styleName || 'Generated Design'}
+
+This artifact was generated using **UI/UX FLASH BY BOO**.
+
+## Implementation Instructions
+
+1. **Extract the files**: Unzip this package into your project directory.
+2. **Include the HTML**: Copy the content of \`index.html\` into your project.
+3. **Styles**: The styles are self-contained within the \`<style>\` tag in the HTML file. You can move them to your global CSS file if preferred.
+4. **Dependencies**: This artifact is designed to be self-contained. It uses standard CSS and HTML.
+
+## Best Practices for Best Results
+
+- **Responsive Design**: Test the artifact on different screen sizes. You may need to adjust some media queries for your specific layout.
+- **Accessibility**: Ensure that color contrast ratios meet WCAG standards for readability.
+- **Performance**: Minimize the use of heavy animations if targeting low-end devices.
+- **Integration**: If using a framework like React or Vue, convert the HTML/CSS into reusable components.
+- **Theming**: Use CSS variables for colors to make it easier to switch themes later.
+
+## AI Builder Prompt
+
+You can use the following prompt in an AI builder (like Gemini or ChatGPT) to recreate or iterate on this design:
+
+\`\`\`json
+${JSON.stringify({ 
+    prompt: sessionPrompt || "Generate a high-fidelity UI component.",
+    style: artifact?.styleName || "Modern UI",
+    timestamp: new Date().toISOString()
+}, null, 2)}
+\`\`\`
+`;
+          zip.file("README.md", readmeContent);
+
+          // 3. Prompt JSON
+          const promptJson = JSON.stringify({ 
+              originalPrompt: sessionPrompt,
+              styleName: artifact?.styleName,
+              generatedAt: new Date().toISOString(),
+              engine: "UI/UX FLASH BY BOO"
+          }, null, 2);
+          zip.file("prompt.json", promptJson);
+
+          // 4. Screenshot
+          const container = document.createElement('div');
+          container.style.position = 'fixed';
+          container.style.top = '0';
+          container.style.left = '-9999px';
+          container.style.width = '1200px';
+          container.style.minHeight = '800px';
+          container.style.background = '#000';
+          container.innerHTML = html;
+          document.body.appendChild(container);
+
+          try {
+              const canvas = await html2canvas(container, {
+                  useCORS: true,
+                  backgroundColor: '#000',
+                  scale: 1.5,
+                  logging: false
+              });
+              const imgData = canvas.toDataURL("image/png").split(',')[1];
+              zip.file("screenshot.png", imgData, {base64: true});
+          } catch (screenshotError) {
+              console.error("Screenshot capture failed:", screenshotError);
+          } finally {
+              document.body.removeChild(container);
+          }
+
+          // 5. Generate and Download
+          const content = await zip.generateAsync({type:"blob"});
+          const url = URL.createObjectURL(content);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${filename.replace('.html', '')}_package.zip`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          
+          setNotification({ message: "Vault Package Downloaded Successfully", type: 'protocol' });
+      } catch (error) {
+          console.error("Download failed:", error);
+          setNotification({ message: "Download Protocol Failed", type: 'error' });
+      }
   };
 
   const handleCopyCode = async (text: string, isFromActionBar: boolean = false) => {
@@ -467,9 +596,17 @@ function App() {
   };
 
    const handleGenerateVariations = useCallback(async (style: string, theme: string) => {
-    const currentSession = sessions[currentSessionIndex];
-    if (!currentSession || focusedArtifactIndex === null) return;
-    const currentArtifact = currentSession.artifacts[focusedArtifactIndex];
+    let targetSession = sessions[currentSessionIndex];
+    let targetArtifactIndex = focusedArtifactIndex;
+
+    const base = getBaseArtifact();
+    if (base) {
+        targetSession = base.session;
+        targetArtifactIndex = baseRef!.artifactIndex; // Ensure we use the index from the ref
+    }
+
+    if (!targetSession || targetArtifactIndex === null) return;
+    const currentArtifact = targetSession.artifacts[targetArtifactIndex];
 
     setIsLoading(true);
     setIsLoadingVariations(true);
@@ -477,6 +614,7 @@ function App() {
     setDrawerState({ isOpen: true, mode: 'variations', title: 'Neural Variations', data: currentArtifact.id });
 
     try {
+        console.log("Starting variation generation for style:", style, "theme:", theme);
         const apiKey = process.env.GEMINI_API_KEY;
         if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
         const ai = new GoogleGenAI({ apiKey });
@@ -503,29 +641,58 @@ For EACH variation:
 3. Invent a unique design persona name based on a NEW physical metaphor that aligns with the requested Style and Theme.
 4. Rewrite the prompt to fully adopt that metaphor's visual language.
 5. Generate high-fidelity HTML/CSS. Ensure the UI matches the requested Theme (${theme}).
-
-Required JSON Output Format (stream ONE object per line):
-\`{ "name": "Persona Name", "html": "..." }\`
         `.trim();
 
         const responseStream = await ai.models.generateContentStream({
-            model: 'gemini-3-flash-preview',
+            model: 'gemini-2.5-flash',
              contents: [{ parts: [{ text: prompt }], role: 'user' }],
-             config: { temperature: 1.2 }
+             config: { 
+                 temperature: 1.0,
+                 responseMimeType: "application/json",
+                 responseSchema: {
+                     type: Type.OBJECT,
+                     properties: {
+                         variations: {
+                             type: Type.ARRAY,
+                             items: {
+                                 type: Type.OBJECT,
+                                 properties: {
+                                     name: { type: Type.STRING },
+                                     html: { type: Type.STRING }
+                                 },
+                                 required: ["name", "html"]
+                             }
+                         }
+                     },
+                     required: ["variations"]
+                 }
+             }
         });
 
         for await (const variation of parseJsonStream(responseStream)) {
+            console.log("Received variation chunk:", variation);
             if (variation.name && variation.html) {
                 setComponentVariations(prev => [...prev, variation]);
+            } else if (variation.variations && Array.isArray(variation.variations)) {
+                variation.variations.forEach((v: any) => {
+                    if (v.name && v.html) {
+                        setComponentVariations(prev => [...prev, v]);
+                    }
+                });
             }
         }
     } catch (e: any) {
         console.error("Error generating variations:", e);
+        let errorMessage = e.message || "An unexpected error occurred.";
+        if (e?.status === 429 || e?.status === 'RESOURCE_EXHAUSTED' || errorMessage.includes('429') || errorMessage.includes('RESOURCE_EXHAUSTED')) {
+            errorMessage = "API Quota Exceeded. You have reached the rate limit for the Gemini API. Please try again later.";
+        }
+        setNotification({ message: errorMessage, type: 'error' });
     } finally {
         setIsLoading(false);
         setIsLoadingVariations(false);
     }
-  }, [sessions, currentSessionIndex, focusedArtifactIndex]);
+  }, [sessions, currentSessionIndex, focusedArtifactIndex, baseRef]);
 
   const applyVariation = (html: string, shouldRevise: boolean = false) => {
       if (focusedArtifactIndex === null) return;
@@ -543,7 +710,7 @@ Required JSON Output Format (stream ONE object per line):
       ));
 
       if (shouldRevise) {
-          setBaseRef({ sessionId: currentSession.id, artifactIndex: focusedArtifactIndex });
+          setBase(currentSession.id, focusedArtifactIndex);
           setInputMode('revise');
           setNotification({ message: "Variation Locked as Base. Ready for Revisions.", type: 'info' });
       }
@@ -587,39 +754,43 @@ Required JSON Output Format (stream ONE object per line):
       const artifact = currentSession.artifacts[focusedArtifactIndex];
       if (artifact.status !== 'complete') return;
 
-      if (baseRef) {
-          setBaseHistory(prev => [...prev, baseRef]);
-      }
-
       setSessions(prev => prev.map((sess, i) => 
           i === currentSessionIndex ? { ...sess, selectedArtifactIndex: focusedArtifactIndex } : sess
       ));
       
-      setBaseRef({ sessionId: currentSession.id, artifactIndex: focusedArtifactIndex });
+      setBase(currentSession.id, focusedArtifactIndex);
       setInputMode('revise');
-      setFocusedArtifactIndex(null); // Optional: close focus mode to show grid, or keep it open. Let's close it to show the badge.
+      setFocusedArtifactIndex(null);
       triggerLcarsConfetti();
       playTechSound('boot');
       setTimeout(() => inputRef.current?.focus(), 100);
   };
 
-  const undoBase = () => {
-      if (baseHistory.length > 0) {
-          const prevBase = baseHistory[baseHistory.length - 1];
-          setBaseHistory(prev => prev.slice(0, -1));
-          setBaseRef(prevBase);
-          setNotification({ message: "Neural State Restored.", type: 'info' });
-      } else {
-          setBaseRef(null);
-          setNotification({ message: "Neural State Reset.", type: 'info' });
+  const handleUndoBase = () => {
+      if (drawerState.isOpen) {
+          setDrawerState(s => ({...s, isOpen: false}));
+          setNotification({ message: "Returning to Main Viewport.", type: 'info' });
+          return;
       }
+      const prevBase = undoBase();
+      setNotification({ 
+          message: prevBase ? "Neural State Restored." : "Neural State Reset.", 
+          type: 'info' 
+      });
   };
 
   const handleShowCode = () => {
       const currentSession = sessions[currentSessionIndex];
       if (currentSession && focusedArtifactIndex !== null) {
           const artifact = currentSession.artifacts[focusedArtifactIndex];
-          setDrawerState({ isOpen: true, mode: 'code', title: 'Source Code', data: artifact.html });
+          setDrawerState({ 
+              isOpen: true, 
+              mode: 'code', 
+              title: 'Source Code', 
+              data: artifact.html,
+              artifact: artifact,
+              prompt: currentSession.prompt
+          });
       }
   };
 
@@ -743,11 +914,16 @@ Return the revised HTML only.
 
               } catch (e: any) {
                   console.error('Error generating revision artifact:', e);
+                  let errorMessage = e.message || "An unexpected error occurred.";
+                  if (e?.status === 429 || e?.status === 'RESOURCE_EXHAUSTED' || errorMessage.includes('429') || errorMessage.includes('RESOURCE_EXHAUSTED')) {
+                      errorMessage = "API Quota Exceeded. You have reached the rate limit for the Gemini API. Please try again later.";
+                      setNotification({ message: errorMessage, type: 'error' });
+                  }
                   setSessions(prev => prev.map(sess => 
                       sess.id === sessionId ? {
                           ...sess,
                           artifacts: sess.artifacts.map(art => 
-                              art.id === artifact.id ? { ...art, html: `<div style="color: #ff6b6b; padding: 20px;">Error: ${e.message}</div>`, status: 'error' } : art
+                              art.id === artifact.id ? { ...art, html: `<div style="color: #ff6b6b; padding: 20px; font-family: monospace;">Error: ${errorMessage}</div>`, status: 'error' } : art
                           )
                       } : sess
                   ));
@@ -756,8 +932,13 @@ Return the revised HTML only.
 
           await Promise.all(placeholderArtifacts.map((art, i) => generateRevisionArtifact(art, approaches[i])));
 
-      } catch (e) {
+      } catch (e: any) {
           console.error("Fatal error in revision process", e);
+          let errorMessage = e.message || "An unexpected error occurred.";
+          if (e?.status === 429 || e?.status === 'RESOURCE_EXHAUSTED' || errorMessage.includes('429') || errorMessage.includes('RESOURCE_EXHAUSTED')) {
+              errorMessage = "API Quota Exceeded. You have reached the rate limit for the Gemini API. Please try again later.";
+          }
+          setNotification({ message: errorMessage, type: 'error' });
       } finally {
           setIsLoading(false);
           setTimeout(() => inputRef.current?.focus(), 100);
@@ -773,6 +954,8 @@ Return the revised HTML only.
     if (!manualPrompt) setInputValue('');
 
     playTechSound('generate');
+    setIsBottomInputOpen(false); // Auto-collapse overyays
+    setIsNavVisible(false);
 
     if (inputMode === 'revise') {
         await generateRevisionSession(trimmedInput);
@@ -939,11 +1122,19 @@ TECHNICAL REQUIREMENTS:
 
             } catch (e: any) {
                 console.error('Error generating artifact:', e);
+                let errorMessage = e.message || "An unexpected error occurred.";
+                const isQuotaError = e?.status === 429 || e?.status === 'RESOURCE_EXHAUSTED' || errorMessage.includes('429') || errorMessage.includes('RESOURCE_EXHAUSTED');
+                if (isQuotaError) {
+                    errorMessage = "API Quota Exceeded. You have reached the rate limit for the Gemini API. Please try again later.";
+                    setNotification({ message: errorMessage, type: 'error' });
+                }
+                setSysFaults(prev => [...prev, { id: generateId(), time: new Date().toLocaleTimeString(), type: isQuotaError ? 'API Quota' : 'Generation Fault', message: errorMessage, stack: e.stack }]);
+                
                 setSessions(prev => prev.map(sess => 
                     sess.id === sessionId ? {
                         ...sess,
                         artifacts: sess.artifacts.map(art => 
-                            art.id === artifact.id ? { ...art, html: `<div style="color: #ff6b6b; padding: 20px;">Error: ${e.message}</div>`, status: 'error' } : art
+                            art.id === artifact.id ? { ...art, html: `<div style="color: #ff6b6b; padding: 20px; font-family: monospace;">Error: ${errorMessage}</div>`, status: 'error' } : art
                         )
                     } : sess
                 ));
@@ -954,7 +1145,13 @@ TECHNICAL REQUIREMENTS:
 
     } catch (e: any) {
         console.error("Fatal error in generation process", e);
-        setNotification({ message: e.message || "An unexpected error occurred.", type: 'error' });
+        let errorMessage = e.message || "An unexpected error occurred.";
+        const isQuotaError = e?.status === 429 || e?.status === 'RESOURCE_EXHAUSTED' || errorMessage.includes('429') || errorMessage.includes('RESOURCE_EXHAUSTED');
+        if (isQuotaError) {
+            errorMessage = "API Quota Exceeded. You have reached the rate limit for the Gemini API. Please try again later.";
+        }
+        setNotification({ message: errorMessage, type: 'error' });
+        setSysFaults(prev => [...prev, { id: generateId(), time: new Date().toLocaleTimeString(), type: 'Fatal Generation', message: errorMessage, stack: e.stack }]);
     } finally {
         setIsLoading(false);
         setTimeout(() => inputRef.current?.focus(), 100);
@@ -1101,11 +1298,17 @@ TECHNICAL REQUIREMENTS:
 
       } catch (e: any) {
           console.error('Error retrying artifact:', e);
+          let errorMessage = e.message || "An unexpected error occurred.";
+          if (e?.status === 429 || e?.status === 'RESOURCE_EXHAUSTED' || errorMessage.includes('429') || errorMessage.includes('RESOURCE_EXHAUSTED')) {
+              errorMessage = "API Quota Exceeded. You have reached the rate limit for the Gemini API. Please try again later or check your billing details.";
+              setNotification({ message: errorMessage, type: 'error' });
+          }
+          
           setSessions(prev => prev.map(sess => 
               sess.id === sessionId ? {
                   ...sess,
                   artifacts: sess.artifacts.map(art => 
-                      art.id === artifactId ? { ...art, html: `<div style="color: #ff6b6b; padding: 20px;">Error: ${e.message}</div>`, status: 'error' } : art
+                      art.id === artifactId ? { ...art, html: `<div style="color: #ff6b6b; padding: 20px; font-family: monospace;">Error: ${errorMessage}</div>`, status: 'error' } : art
                   )
               } : sess
           ));
@@ -1205,9 +1408,15 @@ Rules:
               parsed = { error: "Failed to parse explanation. Please try again." };
           }
           setDrawerState(s => ({ ...s, data: parsed }));
-      } catch (e) {
+      } catch (e: any) {
           console.error("Error explaining UI:", e);
-          setDrawerState(s => ({ ...s, data: { error: "Failed to explain UI." } }));
+          let errorMessage = "Failed to explain UI.";
+          let eMessage = e.message || "";
+          if (e?.status === 429 || e?.status === 'RESOURCE_EXHAUSTED' || eMessage.includes('429') || eMessage.includes('RESOURCE_EXHAUSTED')) {
+              errorMessage = "API Quota Exceeded. You have reached the rate limit for the Gemini API. Please try again later.";
+              setNotification({ message: errorMessage, type: 'error' });
+          }
+          setDrawerState(s => ({ ...s, data: { error: errorMessage } }));
       } finally {
           setIsLoading(false);
       }
@@ -1278,7 +1487,310 @@ Rules:
   }
 
   return (
-    <>
+    <div className={`app-shell ${drawerState.isOpen ? 'detail-active' : ''} ${drawerState.mode === 'variations' ? 'variations-active' : ''} ${!isNavVisible ? 'nav-hidden' : ''}`} style={{ 
+        transform: `rotateY(${shellTransform.rotateY}deg) rotateX(${shellTransform.rotateX}deg)` 
+    }}>
+        {isBooting && <BootSequence onComplete={() => setIsBooting(false)} />}
+        {!hasStarted && <StarfieldBackground amount={2000} speed={100} />}
+        <div className="nebula" />
+        <div className="scan-line" />
+        
+        <header className="header-system">
+            <div className="header-brand">ARTIFACT // OS</div>
+            <div className="header-bar">
+                <span 
+                    className="nav-trigger"
+                    onClick={() => { playTechSound('click'); setIsNavVisible(!isNavVisible); console.log("NAV CLICKED", !isNavVisible); }}
+                    style={{ cursor: 'pointer', color: isNavVisible ? 'var(--lcars-orange)' : 'inherit' }}
+                >
+                    NAV ACCESS
+                </span>
+
+                <span 
+                    className={`nav-trigger command-access-btn ${isBottomInputOpen ? 'active' : ''}`}
+                    onClick={() => { playTechSound('click'); setIsBottomInputOpen(!isBottomInputOpen); }}
+                >
+                    <SparklesIcon /> COMMAND ACCESS
+                </span>
+                
+                {baseRef && (
+                    <div className="dna-base-indicator" style={{ marginLeft: '10px', color: 'var(--lume-green)', fontSize: '10px', pointerEvents: 'auto', display: 'flex', gap: '5px', alignItems: 'center' }}>
+                        DNA_BASE: {sessions.find(s => s.id === baseRef.sessionId)?.artifacts[baseRef.artifactIndex]?.styleName || 'UNKNOWN'}
+                        <button onClick={() => { clearBase(); playTechSound('click'); }} style={{ marginLeft: '5px', background: 'transparent', border: '1px solid var(--lume-green)', color: 'var(--lume-green)', cursor: 'pointer', borderRadius: '4px', fontSize: '8px', padding: '2px 4px' }}>CLEAR</button>
+                    </div>
+                )}
+                
+                <AnimatePresence>
+                    {focusedArtifactIndex !== null && (
+                        <motion.div 
+                            className="header-artifact-options"
+                            initial={{ x: -20, opacity: 0 }}
+                            animate={{ x: 0, opacity: 1 }}
+                            exit={{ x: -20, opacity: 0 }}
+                            transition={{ type: 'spring', damping: 20, stiffness: 100 }}
+                        >
+                            <div className="lcars-divider"></div>
+                            {/* DNA BASE */}
+                            <div className="opt-item" onClick={() => { 
+                                playTechSound('click'); 
+                                const artifact = sessions[currentSessionIndex]?.artifacts[focusedArtifactIndex];
+                                if (artifact) {
+                                    setBase(sessions[currentSessionIndex].id, focusedArtifactIndex!);
+                                    setNotification({ message: `DNA BASE SET: ${artifact.styleName}`, type: 'protocol' });
+                                }
+                            }}>DNA_v7</div>
+                            
+                            {/* EXIT/RESTART - Change from TRANSLUCENCY */}
+                            <div className="opt-item" onClick={() => { 
+                                playTechSound('click');
+                                // Assuming this restarts the workflow
+                                window.location.reload();
+                            }}>EXIT/RESTART</div>
+                            
+                            {/* UNDO/BACK - Change from BIOLUME */}
+                            <div className="opt-item" onClick={() => { 
+                                playTechSound('click'); 
+                                handleUndoBase(); // Call the existing undoBase logic
+                            }}>UNDO/BACK</div>
+                            
+                            {/* VAULT_PUSH */}
+                            <div className="opt-item" onClick={() => { 
+                                playTechSound('click'); 
+                                // Direct to the central vault (library) mode
+                                setDrawerState({ isOpen: true, mode: 'library', title: 'Data Vault', data: null });
+                                setNotification({ message: "OPENING DATA VAULT...", type: 'protocol' });
+                            }}>VAULT_PUSH</div>
+                            
+                            <div className="opt-item" onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'code', title: 'Source Matrix', data: currentSession?.artifacts[focusedArtifactIndex || 0]?.html || '' }); }}>SOURCE</div>
+                            <div className="opt-item" onClick={() => { playTechSound('click'); }}>CLONE</div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+
+                <div style={{ flexGrow: 1 }}></div>
+
+                <div className="system-status">
+                    <span className="status-indicator online"></span>
+                    <span>SEC_GRID: STABLE</span>
+                </div>
+                <div className="system-status">
+                    <span className="status-indicator sync"></span>
+                    <span>SYNC: 0.99981</span>
+                </div>
+            </div>
+        </header>
+
+        <aside className={`nav-rail ${isNavExpanded ? 'expanded' : ''} ${isNavVisible ? 'visible' : 'hidden'}`} onMouseEnter={() => setIsNavExpanded(true)} onMouseLeave={() => setIsNavExpanded(false)}>
+            <div className="nav-toggle" onClick={() => setIsNavExpanded(!isNavExpanded)}>
+                <span className="nav-toggle-icon" style={{ transform: isNavExpanded ? 'rotate(-90deg)' : 'rotate(0deg)' }}>{isNavExpanded ? '▼' : '▶'}</span>
+            </div>
+            <div className={`nav-item ${drawerState.mode === 'history' ? 'active' : ''}`} onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'history', title: 'Neural Logs', data: null }); }}>
+                <span className="nav-icon">◈</span> <span className="nav-label">HISTORY</span>
+            </div>
+            <div className={`nav-item ${drawerState.mode === 'sound-lab' ? 'active' : ''}`} onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'sound-lab', title: 'Sound Lab', data: null }); }}>
+                <span className="nav-icon">◬</span> <span className="nav-label">SOUND</span>
+            </div>
+            <div style={{ flexGrow: 1 }}></div>
+            <div className="nav-item" style={{ borderLeftColor: 'var(--lcars-orange)', color: 'var(--lcars-orange)' }}>
+                <span className="nav-icon">⚡</span> <span className="nav-label">FLASH_UI</span>
+            </div>
+        </aside>
+
+        <main className="viewport">
+            {drawerState.mode === 'variations' && (
+                <div className="variations-container">
+                    <button className="toolbar-toggle" onClick={() => document.querySelector('.variations-toolbar')?.classList.toggle('hidden')}>⫷</button>
+                    <nav className="variations-toolbar hidden">
+                        <div className="toolbar-top-cap">2.4 v_SYS</div>
+                        <button className="nav-btn" onClick={() => { playTechSound('click'); setDrawerState(s => ({...s, isOpen: false})); }}>«</button>
+                        <button className="nav-btn" onClick={() => { playTechSound('click'); setDrawerState(s => ({...s, isOpen: false})); setFocusedArtifactIndex(null); }}>⌂</button>
+                        <button className="nav-btn" onClick={() => { playTechSound('click'); setDrawerState(s => ({...s, isOpen: false})); setFocusedArtifactIndex(null); }}>GRID</button>
+                        <div className="toolbar-bottom-cap"></div>
+                    </nav>
+                    
+                    <div className="sexy-container-wrapper">
+                        {isLoadingVariations && componentVariations.length === 0 ? (
+                            <div className="variations-loader">
+                                <div className="dna-spinner">
+                                    <div className="dna-dot" style={{ animationDelay: '0s' }}></div>
+                                    <div className="dna-dot" style={{ animationDelay: '0.2s' }}></div>
+                                    <div className="dna-dot" style={{ animationDelay: '0.4s' }}></div>
+                                    <div className="dna-dot" style={{ animationDelay: '0.6s' }}></div>
+                                    <div className="dna-dot" style={{ animationDelay: '0.8s' }}></div>
+                                </div>
+                                <div className="lcars-header-accent-small" style={{ color: '#a855f7', marginTop: '20px' }}>SEQUENCING_VARIATIONS</div>
+                            </div>
+                        ) : (
+                        <div className="sexy-grid">
+                            {componentVariations.map((v, i) => (
+                                <div key={i} className="sexy-card group" onClick={() => {
+                                    playTechSound('boot');
+                                    const newSession: Session = {
+                                        id: generateId(),
+                                        kind: 'initial',
+                                        prompt: `Variation: ${v.name}`,
+                                        timestamp: Date.now(),
+                                        artifacts: [{
+                                            id: generateId(),
+                                            styleName: v.name,
+                                            html: v.html,
+                                            status: 'complete'
+                                        }]
+                                    };
+                                    setSessions(prev => [...prev, newSession]);
+                                    setCurrentSessionIndex(sessions.length);
+                                    setFocusedArtifactIndex(0);
+                                    setDrawerState(s => ({...s, isOpen: false}));
+                                    setIsBottomInputOpen(false);
+                                    setIsNavVisible(false);
+                                }}>
+                                    <div className="sexy-preview">
+                                        <iframe srcDoc={v.html} title={v.name} sandbox="allow-scripts" />
+                                        <div className="sexy-card-overlay">
+                                            <div className="lcars-btn-inner">APPLY DNA</div>
+                                        </div>
+                                    </div>
+                                    <div className="sexy-label lcars-label">
+                                        <span>{v.name.toUpperCase()}</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            <div className={`title-box ${hasStarted ? 'hidden' : ''}`} style={{ transition: 'opacity 0.5s', opacity: hasStarted ? 0 : 1, pointerEvents: hasStarted ? 'none' : 'auto' }}>
+                <h1 className="glitch-text" style={{ fontSize: '3.5rem', fontWeight: 900, letterSpacing: '-3px', color: '#fff', margin: '0 0 5px 0' }}>ARTIFACT_OS</h1>
+                <p style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--lume-cyan)', opacity: 0.9, letterSpacing: '5px', textTransform: 'uppercase', margin: 0 }}>Tracking_Quantum_Signature...</p>
+            </div>
+
+            <div className={`stage-container ${focusedArtifactIndex !== null ? 'mode-focus' : 'mode-split'}`} style={{ border: 'none', background: 'transparent', boxShadow: 'none' }}>
+                 <div className={`empty-state ${hasStarted ? 'fade-out' : ''}`}>
+                     <div className="empty-content">
+                         <h1>UI/UX FLASH BY BOO</h1>
+                         <p>Compile prompts into bleeding-edge interfaces</p>
+                         
+                         <div className="main-boot-input">
+                             {/* Boot input banished to avoid overlapping UI, users will use COMMAND ACCESS */}
+                         </div>
+
+                         <button 
+                             className="surprise-button" 
+                             onClick={(e) => { 
+                                 e.stopPropagation(); 
+                                 playTechSound('click'); 
+                                 handleSurpriseMe(); 
+                             }} 
+                             disabled={isLoading}
+                         >
+                             <SparklesIcon /> Execute Random Protocol
+                         </button>
+                     </div>
+                 </div>
+
+                {sessions.map((session, sIndex) => {
+                    let positionClass = 'hidden';
+                    if (sIndex === currentSessionIndex) positionClass = 'active-session';
+                    else if (sIndex < currentSessionIndex) positionClass = 'past-session';
+                    else if (sIndex > currentSessionIndex) positionClass = 'future-session';
+                    
+                    return (
+                        <div key={session.id} className={`session-group ${positionClass}`}>
+                            <div className="artifact-grid" ref={sIndex === currentSessionIndex ? gridScrollRef : null}>
+                                {session.artifacts.map((artifact, aIndex) => {
+                                    const isFocused = focusedArtifactIndex === aIndex;
+                                    const isBase = baseRef?.sessionId === session.id && baseRef?.artifactIndex === aIndex;
+                                    
+                                    return (
+                                        <ArtifactCard 
+                                            key={artifact.id}
+                                            artifact={artifact}
+                                            isFocused={isFocused}
+                                            isBase={isBase}
+                                            index={aIndex}
+                                            onClick={() => { playTechSound('click'); setFocusedArtifactIndex(aIndex); }}
+                                            onRetry={() => { playTechSound('click'); handleRetryArtifact(session.id, artifact.id); }}
+                                            onToggleFavorite={() => toggleFavorite(session.id, artifact.id)}
+                                        />
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+
+            {canGoBack && (
+                <div style={{ position: 'absolute', left: '20px', top: '50%', transform: 'translateY(-50%)', zIndex: 10, cursor: 'pointer', opacity: 0.5 }} onClick={() => { playTechSound('click'); prevItem(); }}>
+                    <ArrowLeftIcon style={{ width: '50px', height: '50px', color: 'var(--sea-foam)' }} />
+                </div>
+            )}
+            {canGoForward && (
+                <div style={{ position: 'absolute', right: '20px', top: '50%', transform: 'translateY(-50%)', zIndex: 10, cursor: 'pointer', opacity: 0.5 }} onClick={() => { playTechSound('click'); nextItem(); }}>
+                    <ArrowRightIcon style={{ width: '50px', height: '50px', color: 'var(--sea-foam)' }} />
+                </div>
+            )}
+
+            {sysFaults.length > 0 && (
+                <div 
+                    style={{
+                        position: 'fixed',
+                        bottom: '120px', 
+                        right: '20px',
+                        width: '400px',
+                        maxHeight: '300px',
+                        background: 'rgba(20, 0, 0, 0.9)',
+                        border: '1px solid #ff4444',
+                        borderRadius: '12px',
+                        zIndex: 9999999,
+                        pointerEvents: 'auto',
+                        overflowY: 'auto',
+                        boxShadow: '0 0 30px rgba(255, 0, 0, 0.3)',
+                        backdropFilter: 'blur(10px)'
+                    }}
+                >
+                    <div style={{ padding: '12px', background: 'rgba(255, 0, 0, 0.2)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 'bold', color: '#ff4444', fontSize: '14px', position: 'sticky', top: 0 }}>
+                        <span>SYSTEM FAULT LOG ({sysFaults.length})</span>
+                        <button onClick={() => setSysFaults([])} style={{ background: 'transparent', border: 'none', color: '#fff', cursor: 'pointer', fontSize: '12px', backgroundClip: 'padding-box', backgroundColor: 'rgba(255, 255, 255, 0.1)', padding: '4px 8px', borderRadius: '4px' }}>CLEAR</button>
+                    </div>
+                    <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {sysFaults.map(fault => (
+                            <div key={fault.id} style={{ background: 'rgba(0,0,0,0.5)', padding: '10px', borderRadius: '6px', fontSize: '12px', fontFamily: 'monospace', color: '#ffaaaa' }}>
+                                <div style={{ color: '#ff4444', marginBottom: '4px', fontSize: '10px' }}>[{fault.time}] {fault.type}</div>
+                                <div style={{ fontWeight: 'bold' }}>{fault.message}</div>
+                                {fault.stack && (
+                                    <pre style={{ margin: '8px 0 0 0', whiteSpace: 'pre-wrap', color: '#888', fontSize: '10px', maxHeight: '100px', overflowY: 'auto' }}>
+                                        {fault.stack}
+                                    </pre>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {isBottomInputOpen && !isLoading && (
+                <div className="bottom-input-bar active" onClick={() => inputRef.current?.focus()}>
+                    <input 
+                        ref={inputRef}
+                        autoFocus
+                        type="text" 
+                        className="input-field" 
+                        placeholder="COMMAND_ENTRY_PROTOCOL..."
+                        value={inputValue}
+                        onChange={handleInputChange}
+                        onKeyDown={handleKeyDown}
+                        style={{ pointerEvents: 'auto', userSelect: 'text', zIndex: 999999, position: 'relative' }}
+                    />
+                    <button className="send-btn" onClick={() => { playTechSound('click'); handleSendMessage(); }} disabled={!inputValue.trim()}>
+                        EXECUTE
+                    </button>
+                </div>
+            )}
+        </main>
+
         <SideDrawer 
             isOpen={drawerState.isOpen} 
             onClose={() => setDrawerState(s => ({...s, isOpen: false}))} 
@@ -1357,26 +1869,21 @@ Rules:
                             </button>
                         </div>
                     ))}
-                    <div className="sound-lab-info">
-                        <p>Select a frequency to preview the interface feedback protocol. These sounds are synthesized locally via the Neural Audio Engine for zero-latency tactical response.</p>
-                    </div>
                 </div>
             )}
 
             {drawerState.mode === 'history' && (
                 <div className="history-container">
-                    <div className="history-info-banner">
-                        <InfoIcon />
-                        <p>History is temporary and capped at {MAX_HISTORY_SESSIONS} sessions. Use the <strong>Vault</strong> to permanently save your favorite designs.</p>
-                    </div>
                     <div className="history-list">
                         {sessions.slice().reverse().map((session, idx) => (
                             <div key={session.id} className="history-item" onClick={() => {
                                 playTechSound('warp');
                                 const originalIdx = sessions.length - 1 - idx;
                                 setCurrentSessionIndex(originalIdx);
-                                setFocusedArtifactIndex(0); // Animate to the first artifact of that session
+                                setFocusedArtifactIndex(0);
                                 setDrawerState(s => ({...s, isOpen: false}));
+                                setIsBottomInputOpen(false);
+                                setIsNavVisible(false);
                             }}>
                                 <div className="history-item-header">
                                     <span className="history-date">{new Date(session.timestamp).toLocaleString()}</span>
@@ -1396,7 +1903,7 @@ Rules:
                              {isCopied ? <CheckIcon /> : <CopyIcon />}
                              {isCopied ? 'Copied' : 'Copy'}
                          </button>
-                         <button onClick={() => handleDownload(drawerState.data, `flash-ui-source.html`)}>
+                         <button onClick={() => handleDownload(drawerState.data, `flash-ui-source.html`, drawerState.artifact, drawerState.prompt)}>
                              <DownloadIcon /> Download
                          </button>
                     </div>
@@ -1404,57 +1911,6 @@ Rules:
                 </div>
             )}
             
-            {drawerState.mode === 'variations' && (
-                <div className="variations-container" style={{ padding: '20px' }}>
-                    {isLoadingVariations ? (
-                        <div className="variations-loader">
-                            <div className="dna-spinner">
-                                <div className="dna-dot" style={{ animationDelay: '0s' }}></div>
-                                <div className="dna-dot" style={{ animationDelay: '0.2s' }}></div>
-                                <div className="dna-dot" style={{ animationDelay: '0.4s' }}></div>
-                                <div className="dna-dot" style={{ animationDelay: '0.6s' }}></div>
-                                <div className="dna-dot" style={{ animationDelay: '0.8s' }}></div>
-                            </div>
-                            <div className="lcars-header-accent-small" style={{ color: '#a855f7', marginTop: '20px' }}>SEQUENCING_VARIATIONS</div>
-                        </div>
-                    ) : (
-                        <div className="sexy-grid">
-                            {componentVariations.map((v, i) => (
-                                <div key={i} className="sexy-card group" onClick={() => {
-                                    playTechSound('boot');
-                                    const newSession: Session = {
-                                        id: generateId(),
-                                        kind: 'initial',
-                                        prompt: `Variation: ${v.name}`,
-                                        timestamp: Date.now(),
-                                        artifacts: [{
-                                            id: generateId(),
-                                            styleName: v.name,
-                                            html: v.html,
-                                            status: 'complete'
-                                        }]
-                                    };
-                                    setSessions(prev => [...prev, newSession]);
-                                    setCurrentSessionIndex(sessions.length);
-                                    setFocusedArtifactIndex(0);
-                                    setDrawerState(s => ({...s, isOpen: false}));
-                                }}>
-                                    <div className="sexy-preview">
-                                        <iframe srcDoc={v.html} title={v.name} sandbox="allow-scripts" />
-                                        <div className="sexy-card-overlay">
-                                            <div className="lcars-btn-inner">APPLY DNA</div>
-                                        </div>
-                                    </div>
-                                    <div className="sexy-label lcars-label">
-                                        <span>{v.name.toUpperCase()}</span>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-            )}
-
             {drawerState.mode === 'save-to-folder' && (
                 <div className="save-to-folder-container">
                     <div className="folder-list">
@@ -1486,30 +1942,6 @@ Rules:
                                 <FolderIcon /> {f.name}
                             </button>
                         ))}
-                    </div>
-                    <div className="create-folder-section">
-                        <input 
-                            type="text" 
-                            placeholder="New Folder Name" 
-                            value={newFolderName}
-                            onChange={(e) => setNewFolderName(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter' && newFolderName.trim()) {
-                                    const color = FOLDER_COLORS[folders.length % FOLDER_COLORS.length];
-                                    setFolders(prev => [...prev, { id: generateId(), name: newFolderName.trim(), color }]);
-                                    setNewFolderName('');
-                                }
-                            }}
-                        />
-                        <button onClick={() => {
-                            if (newFolderName.trim()) {
-                                const color = FOLDER_COLORS[folders.length % FOLDER_COLORS.length];
-                                setFolders(prev => [...prev, { id: generateId(), name: newFolderName.trim(), color }]);
-                                setNewFolderName('');
-                            }
-                        }}>
-                            <PlusIcon /> Create
-                        </button>
                     </div>
                 </div>
             )}
@@ -1618,18 +2050,17 @@ Rules:
                                             </motion.div>
                                         ))}
                                 </div>
-
-                                {savedArtifacts.filter(art => selectedLibraryFolderId === null || art.folderId === selectedLibraryFolderId).length === 0 && (
-                                    <div className="empty-vault" style={{ padding: '40px', textAlign: 'center', opacity: 0.5 }}>
-                                        <p>NO DATA DETECTED IN THIS SECTOR</p>
-                                    </div>
-                                )}
                             </motion.section>
                         </AnimatePresence>
                     </main>
                 </div>
             )}
         </SideDrawer>
+
+        <footer className={`system-footer ${isBottomInputOpen ? 'visible' : 'hidden'}`}>
+            <div className="footer-block">LOG: UI/UX FLASH BY BOO // v7.0.0 // TRANSLUCENCY ENGINE: MAX // BACKGROUND_VISIBLE: TRUE</div>
+            <div className="footer-block meta">LOC: 44.02.11 // OFFSET: 0.0009 // <span style={{ marginLeft: '10px' }}>NEON_ACTIVE</span></div>
+        </footer>
 
         <StarfieldBackground 
             amount={1200}
@@ -1639,255 +2070,24 @@ Rules:
             followMouse={true}
         />
 
-        <div className="immersive-app">
-            {isBooting && <BootSequence onComplete={() => setIsBooting(false)} />}
-
-            <nav className={`side-navigation ${isSidebarCollapsed ? 'collapsed' : ''}`}>
-                <button className="side-nav-toggle" onClick={() => { playTechSound('click'); setIsSidebarCollapsed(!isSidebarCollapsed); }}>
-                    {isSidebarCollapsed ? <ArrowRightIcon /> : <ArrowLeftIcon />}
-                </button>
-                <div className="side-nav-content">
-                    <button className="side-nav-btn" onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'history', title: 'Neural Logs', data: null }); }}>
-                        <ClockIcon /> <span>History</span>
-                    </button>
-                    <button className="side-nav-btn" onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'library', title: 'Data Vault', data: null }); }}>
-                        <VaultIcon /> <span>Vault</span>
-                    </button>
-                    <button className="side-nav-btn" onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'sound-lab', title: 'Sound Lab', data: null }); }}>
-                        <SparklesIcon /> <span>Sounds</span>
-                    </button>
+        {notification && (
+            <div className={`global-error-toast type-${notification.type}`} onClick={() => setNotification(null)} style={{ zIndex: 1000 }}>
+                <div className="error-content">
+                    {notification.type === 'protocol' && <SparklesIcon />}
+                    <span>{notification.message}</span>
                 </div>
-            </nav>
-
-            <header className="app-header">
-                <div className="header-actions">
-                    {/* Header actions can go here if needed */}
-                </div>
-            </header>
-
-            {notification && (
-                <div className={`global-error-toast type-${notification.type}`} onClick={() => setNotification(null)}>
-                    <div className="error-content">
-                        {notification.type === 'protocol' && (
-                            <div className="protocol-sidebar">
-                                <SparklesIcon />
-                            </div>
-                        )}
-                        {notification.type !== 'protocol' && (notification.type === 'error' ? <InfoIcon /> : <SparklesIcon />)}
-                        <span>{notification.message}</span>
-                    </div>
-                    <button className="close-error" onClick={() => setNotification(null)}>×</button>
-                </div>
-            )}
-
-            <div className={`stage-container ${focusedArtifactIndex !== null ? 'mode-focus' : 'mode-split'}`}>
-                 <div className={`empty-state ${hasStarted ? 'fade-out' : ''}`}>
-                     <div className="empty-content">
-                         <h1>UI/UX FLASH BY BOO</h1>
-                         <p>Compile prompts into bleeding-edge interfaces</p>
-                         <button 
-                             className="surprise-button" 
-                             onClick={(e) => { 
-                                 e.stopPropagation(); 
-                                 playTechSound('click'); 
-                                 handleSurpriseMe(); 
-                             }} 
-                             disabled={isLoading}
-                         >
-                             <SparklesIcon /> Execute Random Protocol
-                         </button>
-                     </div>
-                 </div>
-
-                {sessions.map((session, sIndex) => {
-                    let positionClass = 'hidden';
-                    if (sIndex === currentSessionIndex) positionClass = 'active-session';
-                    else if (sIndex < currentSessionIndex) positionClass = 'past-session';
-                    else if (sIndex > currentSessionIndex) positionClass = 'future-session';
-                    
-                    return (
-                        <div key={session.id} className={`session-group ${positionClass}`}>
-                            <div className="artifact-grid" ref={sIndex === currentSessionIndex ? gridScrollRef : null}>
-                                {session.artifacts.map((artifact, aIndex) => {
-                                    const isFocused = focusedArtifactIndex === aIndex;
-                                    const isBase = baseRef?.sessionId === session.id && baseRef?.artifactIndex === aIndex;
-                                    
-                                    return (
-                                        <ArtifactCard 
-                                            key={artifact.id}
-                                            artifact={artifact}
-                                            isFocused={isFocused}
-                                            isBase={isBase}
-                                            index={aIndex}
-                                            onClick={() => { playTechSound('click'); setFocusedArtifactIndex(aIndex); }}
-                                            onRetry={() => { playTechSound('click'); handleRetryArtifact(session.id, artifact.id); }}
-                                            onToggleFavorite={() => toggleFavorite(session.id, artifact.id)}
-                                        />
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    );
-                })}
+                <button className="close-error" onClick={() => setNotification(null)}>×</button>
             </div>
-
-             {canGoBack && (
-                <button className="nav-handle left" onClick={() => { playTechSound('click'); prevItem(); }} aria-label="Previous">
-                    <ArrowLeftIcon />
-                </button>
-             )}
-             {canGoForward && (
-                <button className="nav-handle right" onClick={() => { playTechSound('click'); nextItem(); }} aria-label="Next">
-                    <ArrowRightIcon />
-                </button>
-             )}
-
-             <button 
-                className="drawer-toggle-right nav-handle" 
-                style={{ right: 0, borderRadius: '40px 0 0 40px', width: '40px', height: '60px' }}
-                onClick={() => { 
-                    playTechSound('click'); 
-                    setDrawerState(s => ({ 
-                        isOpen: !s.isOpen, 
-                        mode: s.mode || 'history', 
-                        title: s.title || 'Neural Logs', 
-                        data: s.data 
-                    })); 
-                }}
-                aria-label="Toggle Drawer"
-             >
-                {drawerState.isOpen ? <ArrowRightIcon /> : <ArrowLeftIcon />}
-             </button>
-
-            <div className="action-bar-top">
-                {focusedArtifactIndex !== null && (
-                    <button 
-                        className="purple-arrow-toggle" 
-                        onClick={() => { playTechSound('click'); setIsActionBarCollapsed(!isActionBarCollapsed); }}
-                        aria-label="Toggle Actions"
-                    >
-                        <motion.div
-                            animate={{ rotate: isActionBarCollapsed ? 180 : 0 }}
-                        >
-                            <ArrowUpIcon />
-                        </motion.div>
-                    </button>
-                )}
-
-                <AnimatePresence>
-                    {!isActionBarCollapsed && focusedArtifactIndex !== null && (
-                        <motion.div 
-                            initial={{ opacity: 0, y: -20, scale: 0.9 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: -20, scale: 0.9 }}
-                            className="action-bar visible"
-                            style={{ position: 'relative', bottom: 'auto' }}
-                        >
-                            <div className="active-prompt-label">
-                                {currentSession?.prompt}
-                            </div>
-                            <div className="action-buttons">
-                                <button 
-                                    className={`base-button ${baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex ? 'is-active' : ''}`}
-                                    onClick={() => { playTechSound('click'); commitFocusedAsBase(); }}
-                                    disabled={baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex}
-                                >
-                                    {baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex ? <CheckIcon /> : <RotateCcwIcon />}
-                                    {baseRef?.sessionId === currentSession?.id && baseRef?.artifactIndex === focusedArtifactIndex ? 'BASE DNA SET' : 'USE AS BASE DNA'}
-                                </button>
-                                <button onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'variations', title: 'Neural Variations', data: null }); }}>
-                                    <SparklesIcon /> Variations
-                                </button>
-                                <button onClick={() => { playTechSound('click'); setDrawerState({ isOpen: true, mode: 'explain', title: 'Neural Analysis', data: null }); }}>
-                                    <InfoIcon /> Explain
-                                </button>
-                                <button onClick={() => {
-                                    playTechSound('click');
-                                    const art = currentSession.artifacts[focusedArtifactIndex];
-                                    setDrawerState({ isOpen: true, mode: 'save-to-folder', title: 'Vault Protocol', data: art });
-                                }}>
-                                    <VaultIcon /> Save to Vault
-                                </button>
-                                <button onClick={() => {
-                                    playTechSound('click');
-                                    const art = currentSession.artifacts[focusedArtifactIndex];
-                                    setDrawerState({ isOpen: true, mode: 'code', title: 'Source Matrix', data: art.html });
-                                }}>
-                                    <CodeIcon /> Source
-                                </button>
-                                <button onClick={() => {
-                                    playTechSound('click');
-                                    const artifact = currentSession.artifacts[focusedArtifactIndex];
-                                    navigator.clipboard.writeText(artifact.html);
-                                    setNotification({ message: 'DNA SEQUENCE COPIED', type: 'protocol' });
-                                    setTimeout(() => setNotification(null), 3000);
-                                }}>
-                                    <CopyIcon /> Copy
-                                </button>
-                                <button onClick={() => {
-                                    playTechSound('click');
-                                    const artifact = currentSession.artifacts[focusedArtifactIndex];
-                                    const blob = new Blob([artifact.html], { type: 'text/html' });
-                                    const url = URL.createObjectURL(blob);
-                                    const a = document.createElement('a');
-                                    a.href = url;
-                                    a.download = `artifact-${artifact.id}.html`;
-                                    a.click();
-                                }}>
-                                    <DownloadIcon /> Download
-                                </button>
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-            </div>
-
-            <div className={`floating-input-container ${isInputCollapsed ? 'collapsed' : ''}`}>
-                <button className="input-collapse-toggle" onClick={() => { playTechSound('click'); setIsInputCollapsed(!isInputCollapsed); }}>
-                    {isInputCollapsed ? <ArrowUpIcon /> : <ArrowDownIcon />}
-                </button>
-                <div className="input-container-content">
-                    <button className="lcars-surprise-btn" onClick={handleSurpriseMe} disabled={isLoading}>
-                        <SparklesIcon />
-                    </button>
-                    <div className={`input-wrapper ${isLoading ? 'loading' : ''}`}>
-                        {(!inputValue && !isLoading) && (
-                            <div className="animated-placeholder" key={placeholderIndex}>
-                                <span className="placeholder-text">{placeholders[placeholderIndex]}</span>
-                                <span className="tab-hint">Tab</span>
-                            </div>
-                        )}
-                        {!isLoading ? (
-                            <input 
-                                ref={inputRef}
-                                type="text" 
-                                value={inputValue} 
-                                onChange={handleInputChange} 
-                                onKeyDown={handleKeyDown} 
-                                disabled={isLoading} 
-                            />
-                        ) : (
-                            <div className="input-generating-label">
-                                <span className="generating-prompt-text">{currentSession?.prompt}</span>
-                                <ThinkingIcon />
-                            </div>
-                        )}
-                        <button className="send-button" onClick={() => { playTechSound('click'); handleSendMessage(); }} disabled={isLoading || !inputValue.trim()}>
-                            <ArrowUpIcon />
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
+        )}
 
         {isVariationsModalOpen && (
-            <div className="modal-overlay">
-                <div className="modal-content variations-modal">
-                    <h2>Variation Settings</h2>
+            <div className="modal-overlay" style={{ zIndex: 2000 }}>
+                <div className="modal-content variations-modal lcars-modal">
+                    <div className="lcars-header-accent-small" style={{ marginBottom: '20px' }}>VARIATION_PARAMETERS</div>
                     
                     <div className="form-group">
-                        <label>What style do you want the variations in?</label>
-                        <select value={variationStyle} onChange={e => setVariationStyle(e.target.value)}>
+                        <label className="lcars-label">STYLE_PROFILE</label>
+                        <select value={variationStyle} onChange={e => setVariationStyle(e.target.value)} className="lcars-input">
                             <option value="Custom">Custom...</option>
                             {VARIATION_STYLES.map(style => (
                                 <option key={style} value={style}>{style}</option>
@@ -1899,14 +2099,15 @@ Rules:
                                 placeholder="Describe your custom style..." 
                                 value={customVariationStyle} 
                                 onChange={e => setCustomVariationStyle(e.target.value)}
-                                className="custom-input"
+                                className="lcars-input"
+                                style={{ marginTop: '10px' }}
                             />
                         )}
                     </div>
 
                     <div className="form-group">
-                        <label>What theme do you want?</label>
-                        <select value={variationTheme} onChange={e => setVariationTheme(e.target.value)}>
+                        <label className="lcars-label">THEME_OVERRIDE</label>
+                        <select value={variationTheme} onChange={e => setVariationTheme(e.target.value)} className="lcars-input">
                             <option value="Custom">Custom...</option>
                             <option value="Dark">Dark</option>
                             <option value="Light">Light</option>
@@ -1918,25 +2119,26 @@ Rules:
                                 placeholder="Describe your custom theme..." 
                                 value={customVariationTheme} 
                                 onChange={e => setCustomVariationTheme(e.target.value)}
-                                className="custom-input"
+                                className="lcars-input"
+                                style={{ marginTop: '10px' }}
                             />
                         )}
                     </div>
 
-                    <div className="modal-actions">
-                        <button className="btn-secondary" onClick={() => setIsVariationsModalOpen(false)}>Cancel</button>
+                    <div className="modal-actions" style={{ marginTop: '30px' }}>
+                        <button className="btn-secondary" onClick={() => setIsVariationsModalOpen(false)}>ABORT</button>
                         <button className="btn-primary" onClick={() => {
                             setIsVariationsModalOpen(false);
                             handleGenerateVariations(
                                 variationStyle === 'Custom' ? customVariationStyle : variationStyle,
                                 variationTheme === 'Custom' ? customVariationTheme : variationTheme
                             );
-                        }}>Generate Variations</button>
+                        }}>INITIATE_SEQUENCE</button>
                     </div>
                 </div>
             </div>
         )}
-    </>
+    </div>
   );
 }
 

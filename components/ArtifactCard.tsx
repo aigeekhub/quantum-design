@@ -103,8 +103,9 @@ const ArtifactCard = React.memo(({
                                 </button>
                             </div>
                         ) : (
-                            <iframe 
-                                srcDoc={artifact.html + `
+                            <>
+                                <iframe 
+                                    srcDoc={artifact.html + `
         <script>
           window.addEventListener('mousemove', (e) => {
             const isClickable = e.target.closest('button, a, input, select, textarea');
@@ -123,10 +124,17 @@ const ArtifactCard = React.memo(({
           });
         </script>
                                 `} 
-                                title={artifact.id} 
-                                sandbox="allow-scripts"
-                                className="artifact-iframe"
-                            />
+                                    title={artifact.id} 
+                                    sandbox="allow-scripts"
+                                    className="artifact-iframe"
+                                />
+                                {!isFocused && (
+                                    <div 
+                                        className="iframe-click-shield"
+                                        style={{ position: 'absolute', inset: 0, zIndex: 10, cursor: 'pointer', background: 'transparent' }} 
+                                    />
+                                )}
+                            </>
                         )}
                     </>
                 )}

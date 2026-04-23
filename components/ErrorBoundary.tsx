@@ -8,6 +8,7 @@ interface Props {
 interface State {
   hasError: boolean;
   error: Error | null;
+  errorInfo?: ErrorInfo;
 }
 
 class ErrorBoundary extends React.Component<Props, State> {
@@ -25,6 +26,7 @@ class ErrorBoundary extends React.Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('Uncaught error:', error, errorInfo);
+    this.setState({ errorInfo });
   }
 
   public render() {
@@ -35,9 +37,12 @@ class ErrorBoundary extends React.Component<Props, State> {
           <div className="error-content">
             <div className="error-icon">⚠️</div>
             <h1>Neural Link Severed</h1>
-            <p>A critical synchronization error has occurred in the core protocol.</p>
+            <p>A critical React rendering crash has occurred in the UI tree.</p>
             <div className="error-details">
-              <code>{this.state.error?.message}</code>
+              <strong>Error:</strong> <code>{this.state.error?.message}</code>
+              <br/><br/>
+              <strong>Stack Trace:</strong>
+              <pre>{this.state.errorInfo?.componentStack}</pre>
             </div>
             <button 
               className="retry-button"
