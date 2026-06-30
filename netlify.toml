@@ -1,0 +1,34 @@
+[[redirects]]
+  from = "/proxy/openai/*"
+  to = "https://api.openai.com/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/proxy/claude/*"
+  to = "https://api.anthropic.com/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/proxy/grok/*"
+  to = "https://api.x.ai/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/proxy/openrouter/*"
+  to = "https://openrouter.ai/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/proxy/gemini/*"
+  to = "https://generativelanguage.googleapis.com/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

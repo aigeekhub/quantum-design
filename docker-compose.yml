@@ -1,0 +1,12 @@
+services:
+  quantum-design:
+    build: .
+    container_name: quantum-design-app
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+    restart: unless-stopped
